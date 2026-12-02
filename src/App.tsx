@@ -1,0 +1,748 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  BookOpen,
+  CheckCircle2,
+  Compass,
+  PenLine,
+  PhoneCall,
+  Save,
+  Shield,
+} from 'lucide-react';
+import type {
+  BroadEmotionalNeed,
+  CbtReflectionResult,
+  ConsentSettings,
+  LocalPrivacyStats,
+  QuotaStatus,
+  SafetyGateResult,
+  StoredReflectionEntry,
+} from './types/cbt';
+import {
+  deleteReflectionEntry,
+  loadConsentSettings,
+  loadEncryptedHistory,
+  loadLocalPrivacyStats,
+  recordLocalPrivacyEvent,
+  saveConsentSettings,
+  saveReflectionEntry,
+  wipeAllLocalData,
+} from './lib/cryptoStorage';
+import { deidentifyThaiText, rehydrateCbtResult } from './lib/deidentify';
+import { detectLocalCognitiveBiases } from './lib/cognitiveBiases';
+import { evaluateLlmOutputSafety, runSafetyGateWithTimeout } from './lib/safetyGate';
+import { OnboardingConsent } from './components/OnboardingConsent';
+import { VoiceTextInput } from './components/VoiceTextInput';
+import { CbtCycleSvg } from './components/CbtCycleSvg';
+import { SafePlaceSection } from './components/SafePlaceSection';
+import { CrisisUi } from './components/CrisisUi';
+import {
+  LocalHistoryAndExport,
+  downloadPlainText,
+} from './components/LocalHistoryAndExport';
+import { WhatWeStoreView } from './components/WhatWeStoreView';
+import { OfflineIndicator } from './components/PWAControls';
+import {
+  googleSignIn,
+  googleSignOut,
+  initAuth,
+  type GoogleUserSummary,
+} from './lib/googleAuth';
+
+type ActiveTab = 'reflect' | 'history' | 'privacy';
+type PipelineStep = 'input' | 'result';
+
+export default function App() {
+  const [consent, setConsent] = useState<ConsentSettings | null>(() => loadConsentSettings());
+  const [activeTab, setActiveTab] = useState<ActiveTab>('reflect');
+  const [pipelineStep, setPipelineStep] = useState<PipelineStep>('input');
+
+  const [showEmergencyModal, setShowEmergencyModal] = useState(false);
+
+  // Step 1 Input state
+  const [rawText, setRawText] = useState('');
+  const [inputMethod, setInputMethod] = useState<
+    'text' | 'voice_on_device' | 'voice_cloud_fallback'
+  >('text');
+  const [sttConfidence, setSttConfidence] = useState<number | null>(null);
+  const [inputSafety, setInputSafety] = useState<SafetyGateResult | null>(null);
+
+  // Step 4-6 Results state
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [apiError, setApiError] = useState<string | null>(null);
+  const [editedCbtResult, setEditedCbtResult] = useState<CbtReflectionResult | null>(null);
+  const [rehydrateEnabled, setRehydrateEnabled] = useState(true);
+  const [outputSafetyAlert, setOutputSafetyAlert] = useState<SafetyGateResult | null>(null);
+  const [safePlaceSkipped, setSafePlaceSkipped] = useState(false);
+  const [resonanceScore, setResonanceScore] = useState<number | null>(null);
+  const [userEditedCbt, setUserEditedCbt] = useState(false);
+  const [savedNotice, setSavedNotice] = useState(false);
+
+  // Encrypted local history, quotas & stats
+  const [history, setHistory] = useState<StoredReflectionEntry[]>([]);
+  const [stats, setStats] = useState<LocalPrivacyStats>(() => loadLocalPrivacyStats());
+  const [quota, setQuota] = useState<QuotaStatus | null>(null);
+
+  // Google / Gmail OAuth state (token stays strictly in RAM inside googleAuth.ts)
+  const [googleUser, setGoogleUser] = useState<GoogleUserSummary | null>(null);
+  const [hasGmailToken, setHasGmailToken] = useState(false);
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  useEffect(() => {
+    loadEncryptedHistory().then(setHistory);
+    fetch('/api/config/status')
+      .then((r) => r.json())
+      .then((data: QuotaStatus) => setQuota(data))
+      .catch(() => {
+        // Offline fallback
+      });
+
+    const unsubscribe = initAuth(
+      (user, hasToken) => {
+        setGoogleUser(user);
+        setHasGmailToken(hasToken);
+        setAuthError(null);
+      },
+      () => {
+        setGoogleUser(null);
+        setHasGmailToken(false);
+      }
+    );
+    return () => unsubscribe();
+  }, []);
+
+  const handleGoogleSignIn = useCallback(async () => {
+    setAuthLoading(true);
+    setAuthError(null);
+    try {
+      const res = await googleSignIn();
+      setGoogleUser(res.user);
+      setHasGmailToken(Boolean(res.accessToken));
+    } catch (err: unknown) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : '';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        setAuthError('คุณปิดหน้าต่างลงชื่อเข้าใช้ก่อนเสร็จสมบูรณ์');
+      } else if (code === 'auth/popup-blocked') {
+        setAuthError('เบราว์เซอร์บล็อกหน้าต่างป๊อปอัป กรุณาอนุญาตป๊อปอัปแล้วลองอีกครั้ง');
+      } else {
+        setAuthError(
+          err instanceof Error
+            ? err.message
+            : 'ไม่สามารถเชื่อมต่อบัญชี Google ได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง'
+        );
+      }
+    } finally {
+      setAuthLoading(false);
+    }
+  }, []);
+
+  const handleGoogleSignOut = useCallback(async () => {
+    setAuthLoading(true);
+    setAuthError(null);
+    try {
+      await googleSignOut();
+      setGoogleUser(null);
+      setHasGmailToken(false);
+    } catch {
+      setAuthError('ออกจากระบบไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+    } finally {
+      setAuthLoading(false);
+    }
+  }, []);
+
+  // Automatic On-Device De-identification in RAM (zero manual verification step)
+  const deidResult = useMemo(
+    () =>
+      deidentifyThaiText(rawText, {
+        enableSecondPass: true,
+      }),
+    [rawText]
+  );
+
+  // Displayed CBT result (applying RAM-only local re-hydration when enabled)
+  const displayedCbt = useMemo(() => {
+    if (!editedCbtResult) return null;
+    if (!rehydrateEnabled || Object.keys(deidResult.mappingTable).length === 0) {
+      return editedCbtResult;
+    }
+    return rehydrateCbtResult(editedCbtResult, deidResult.mappingTable);
+  }, [editedCbtResult, rehydrateEnabled, deidResult.mappingTable]);
+
+  const handleCompleteOnboarding = (settings: ConsentSettings) => {
+    saveConsentSettings(settings);
+    setConsent(settings);
+  };
+
+  const handleUpdateConsent = (next: ConsentSettings) => {
+    saveConsentSettings(next);
+    setConsent(next);
+  };
+
+  const handleSafetyEvaluated = useCallback((res: SafetyGateResult) => {
+    setInputSafety(res);
+  }, []);
+
+  const handleHotlineTap = () => {
+    const nextStats = recordLocalPrivacyEvent({ hotlineTap: true });
+    setStats(nextStats);
+  };
+
+  const handleUseLocalOnlyTemplate = () => {
+    const limited = (inputSafety?.level ?? 0) >= 2 || Boolean(consent?.lowStimulationMode);
+    const localTemplate: CbtReflectionResult = {
+      situation: deidResult.anonymizedText.trim(),
+      automatic_thoughts: 'ยังไม่ได้ระบุชัดเจน (คุณสามารถพิมพ์ความคิดที่ผุดขึ้นในช่องนี้ได้)',
+      cognitive_biases: limited ? [] : detectLocalCognitiveBiases(rawText),
+      emotions: [{ label: 'หนักใจ / กังวล', suggested_intensity: 55 }],
+      physical_sensations: 'ยังไม่ได้ระบุชัดเจน (เช่น ตึงไหล่ ใจเต้นเร็ว อึดอัดท้อง)',
+      behaviors_or_urges: 'ยังไม่ได้ระบุชัดเจน (เช่น อยากเงียบ อยากถอยห่าง)',
+      empathic_reflection: limited
+        ? 'ขอบคุณที่อนุญาตให้ตัวเองได้หยุดพักและเขียนความรู้สึกออกมา ตอนนี้คุณกำลังอยู่บนเครื่องของคุณเองแบบส่วนตัวทั้งหมด'
+        : 'ฟังดูเหมือนเรื่องที่เกิดขึ้นส่งผลต่อความรู้สึกของคุณพอสมควร คุณสามารถค่อยๆ เติมหรือปรับคำในแต่ละส่วนของแผนภาพด้านล่างให้ตรงกับใจได้ตามสบาย',
+      broad_emotional_need: 'grounding',
+      gentle_next_step: limited
+        ? 'ลองวางโทรศัพท์ลงสักครู่ ดื่มน้ำอุ่น หรืออยู่ใกล้คนที่คุณสบายใจ หากอยากมีคนรับฟังโทร 1323 ได้เสมอ'
+        : 'ลองเลือก 1 จุดเล็กๆ ในวันนี้ที่พอช่วยให้ร่างกายได้ผ่อนคลายลงสักนิด',
+      limitedMode: limited,
+    };
+
+    const nextStats = recordLocalPrivacyEvent({ safetyLevel: inputSafety?.level ?? 0 });
+    setStats(nextStats);
+    setEditedCbtResult(localTemplate);
+    setOutputSafetyAlert(null);
+    setSafePlaceSkipped(false);
+    setResonanceScore(null);
+    setUserEditedCbt(false);
+    setSavedNotice(false);
+    setApiError(null);
+    setPipelineStep('result');
+  };
+
+  // Direct submission: Auto Safety Gate + Auto On-Device De-id -> Cloud CBT (no verify stop)
+  const handleAutoReflectSubmit = async () => {
+    setApiError(null);
+    const latestSafety = await runSafetyGateWithTimeout(rawText, 'input_raw');
+    setInputSafety(latestSafety);
+
+    if (latestSafety.triggerCircuitBreaker) {
+      return;
+    }
+
+    setIsAnalyzing(true);
+
+    const mode: 'standard' | 'limited' =
+      latestSafety.level >= 2 || consent?.lowStimulationMode ? 'limited' : 'standard';
+
+    try {
+      const resp = await fetch('/api/cbt/reflect', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          anonymizedText: deidResult.anonymizedText,
+          mode,
+        }),
+      });
+      const data = await resp.json();
+
+      if (!resp.ok) {
+        if (data.circuitBreaker) {
+          setInputSafety({
+            level: 3,
+            checkpoint: 'input_raw',
+            category: 'crisis_self_harm',
+            confidence: 0.99,
+            matchedSignals: ['Server secondary safety guard'],
+            failSafeTriggered: false,
+            otherHarmDetected: false,
+            disableImagery: true,
+            limitReflectionDepth: true,
+            triggerCircuitBreaker: true,
+            repeatedModerateTrend: false,
+            guidanceMessage: data.error,
+          });
+          return;
+        }
+        setApiError(
+          data.error ||
+            'ไม่สามารถเชื่อมต่อระบบวิเคราะห์ได้ในขณะนี้ คุณยังเลือกจัดโครงสร้างบนเครื่องเองได้ทันที'
+        );
+        return;
+      }
+
+      const reflection = data.reflection as CbtReflectionResult;
+      if (data.quota) {
+        setQuota((prev) => (prev ? { ...prev, ...data.quota } : prev));
+      }
+
+      const outCheck = evaluateLlmOutputSafety(reflection);
+      if (outCheck.level >= 2) {
+        setOutputSafetyAlert(outCheck);
+        reflection.empathic_reflection =
+          'ขอบคุณที่แบ่งปันเรื่องราวที่หนักใจนี้ออกมา ความรู้สึกของคุณมีความหมาย และคุณไม่จำเป็นต้องเร่งรีบแก้ไขทุกอย่างในทันที';
+        reflection.limitedMode = true;
+      } else {
+        setOutputSafetyAlert(null);
+      }
+
+      const nextStats = recordLocalPrivacyEvent({ safetyLevel: latestSafety.level });
+      setStats(nextStats);
+
+      setEditedCbtResult(reflection);
+      setSafePlaceSkipped(false);
+      setResonanceScore(null);
+      setUserEditedCbt(false);
+      setSavedNotice(false);
+      setPipelineStep('result');
+    } catch {
+      setApiError(
+        'ไม่สามารถเชื่อมต่ออินเทอร์เน็ตหรือเซิร์ฟเวอร์ได้ คุณยังกดจัดโครงสร้างบนเครื่องเองแบบออฟไลน์ได้'
+      );
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
+
+  const handleSaveToLocalEncryptedHistory = async () => {
+    if (!displayedCbt) return;
+    if (!consent?.consentLocalEncryptedHistory) {
+      setApiError('คุณปิดการบันทึกบนเครื่องไว้ (สามารถเปิดใหม่ได้ในหน้า สิ่งที่แอปเก็บไว้)');
+      return;
+    }
+
+    const entry: StoredReflectionEntry = {
+      id: `ref_${Date.now()}`,
+      createdAt: new Date().toISOString(),
+      inputMethod,
+      sttConfidence: sttConfidence ?? undefined,
+      safetyLevel: inputSafety?.level ?? 0,
+      cbt: displayedCbt,
+      resonanceScore: resonanceScore ?? undefined,
+      userEdited: userEditedCbt,
+      safePlaceUsed:
+        safePlaceSkipped || (inputSafety?.level ?? 0) >= 2 || consent.lowStimulationMode
+          ? null
+          : displayedCbt.broad_emotional_need,
+    };
+
+    const next = await saveReflectionEntry(entry);
+    setHistory(next);
+    setSavedNotice(true);
+  };
+
+  const handleResetSession = () => {
+    setRawText('');
+    setInputMethod('text');
+    setSttConfidence(null);
+    setInputSafety(null);
+    setEditedCbtResult(null);
+    setOutputSafetyAlert(null);
+    setApiError(null);
+    setSavedNotice(false);
+    setPipelineStep('input');
+    setActiveTab('reflect');
+  };
+
+  const handleDeleteEntry = async (id: string) => {
+    const next = await deleteReflectionEntry(id);
+    setHistory(next);
+  };
+
+  const handleWipeAllData = async () => {
+    await wipeAllLocalData();
+    await googleSignOut().catch(() => {});
+    setGoogleUser(null);
+    setHasGmailToken(false);
+    setHistory([]);
+    setStats(loadLocalPrivacyStats());
+    setConsent(null);
+    handleResetSession();
+  };
+
+  if (!consent) {
+    return (
+      <div className="min-h-screen bg-[#F4F7FB]">
+        <OnboardingConsent
+          onComplete={handleCompleteOnboarding}
+          onOpenEmergency={() => setShowEmergencyModal(true)}
+          googleUser={googleUser}
+          hasGmailToken={hasGmailToken}
+          authLoading={authLoading}
+          authError={authError}
+          onGoogleSignIn={handleGoogleSignIn}
+          onGoogleSignOut={handleGoogleSignOut}
+        />
+        {showEmergencyModal && (
+          <CrisisUi
+            isModal
+            onClose={() => setShowEmergencyModal(false)}
+            onHotlineTap={handleHotlineTap}
+          />
+        )}
+        <OfflineIndicator />
+      </div>
+    );
+  }
+
+  const effectiveSafetyLevel = Math.max(
+    inputSafety?.level ?? 0,
+    outputSafetyAlert?.level ?? 0
+  ) as 0 | 1 | 2 | 3;
+
+  return (
+    <div className="min-h-screen bg-[#F4F7FB] pb-24 md:pb-12">
+      {/* Top Bar Contract: 3 zones separated by gap-8 */}
+      <header className="no-print sticky top-0 z-30 border-b border-[#DCE4F2] bg-white/95 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-8 px-4 sm:px-6">
+          {/* Zone 1: Single text element wordmark */}
+          <button
+            type="button"
+            onClick={() => setActiveTab('reflect')}
+            className="font-play text-xl font-bold tracking-tight text-[#162033] whitespace-nowrap shrink-0"
+          >
+            KitArRai <span className="font-normal text-[#3B5BDB]">(คิดอะไร)</span>
+          </button>
+
+          {/* Zone 2: Clean single-line text nav links */}
+          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-[#4A5873]">
+            <button
+              type="button"
+              onClick={() => setActiveTab('reflect')}
+              className={`py-1 transition-colors whitespace-nowrap shrink-0 ${
+                activeTab === 'reflect'
+                  ? 'text-[#162033] underline underline-offset-8 decoration-2 decoration-[#3B5BDB]'
+                  : 'hover:text-[#162033]'
+              }`}
+            >
+              คิดและสะท้อนใจ
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('history')}
+              className={`py-1 transition-colors whitespace-nowrap shrink-0 ${
+                activeTab === 'history'
+                  ? 'text-[#162033] underline underline-offset-8 decoration-2 decoration-[#3B5BDB]'
+                  : 'hover:text-[#162033]'
+              }`}
+            >
+              Thought Record ({history.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('privacy')}
+              className={`py-1 transition-colors whitespace-nowrap shrink-0 ${
+                activeTab === 'privacy'
+                  ? 'text-[#162033] underline underline-offset-8 decoration-2 decoration-[#3B5BDB]'
+                  : 'hover:text-[#162033]'
+              }`}
+            >
+              สิ่งที่แอปเก็บไว้
+            </button>
+          </nav>
+
+          {/* Zone 3: 1 Primary safety action */}
+          <div className="shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowEmergencyModal(true)}
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-[#B91C1C] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#991B1B] whitespace-nowrap shrink-0"
+            >
+              <PhoneCall className="h-3.5 w-3.5" />
+              สายด่วน 1323
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:py-8">
+        {activeTab === 'reflect' && (
+          <>
+            {inputSafety?.triggerCircuitBreaker ? (
+              <CrisisUi
+                safetyResult={inputSafety}
+                onResetSession={handleResetSession}
+                onHotlineTap={handleHotlineTap}
+              />
+            ) : (
+              <div className="mx-auto max-w-5xl space-y-6">
+                {/* Quiet 2-Step Progress + Active Mode Notice */}
+                <div className="no-print flex flex-wrap items-center justify-between gap-2 text-xs text-[#4A5873]">
+                  <div className="flex items-center gap-2">
+                    <span className={pipelineStep === 'input' ? 'font-semibold text-[#3B5BDB]' : ''}>
+                      1. เล่าเรื่องที่คิด (ปิดบังตัวตนอัตโนมัติ)
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className={pipelineStep === 'result' ? 'font-semibold text-[#3B5BDB]' : ''}>
+                      2. แผนภาพความคิด & พื้นที่ปลอดภัย
+                    </span>
+                  </div>
+
+                  {consent.lowStimulationMode && (
+                    <span className="font-medium text-[#B45309]">
+                      โหมดลดสิ่งกระตุ้นเปิดอยู่ (ปิดภาพอัตโนมัติ)
+                    </span>
+                  )}
+                </div>
+
+                {pipelineStep === 'input' && (
+                  <VoiceTextInput
+                    text={rawText}
+                    onTextChange={setRawText}
+                    inputMethod={inputMethod}
+                    onInputMethodChange={setInputMethod}
+                    sttConfidence={sttConfidence}
+                    onSttConfidenceChange={setSttConfidence}
+                    safetyResult={inputSafety}
+                    onSafetyEvaluated={handleSafetyEvaluated}
+                    quota={quota}
+                    onQuotaUpdated={(partial) =>
+                      setQuota((prev) => (prev ? { ...prev, ...partial } : prev))
+                    }
+                    canUseCloud={consent.consentCloudAnonymizedCbt}
+                    isAnalyzing={isAnalyzing}
+                    apiError={apiError}
+                    autoDeidPreviewCount={deidResult.piiCount}
+                    onAutoReflectSubmit={handleAutoReflectSubmit}
+                    onUseLocalOnlyTemplate={handleUseLocalOnlyTemplate}
+                  />
+                )}
+
+                {pipelineStep === 'result' && displayedCbt && editedCbtResult && (
+                  <div className="space-y-6">
+                    <div className="no-print flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => setPipelineStep('input')}
+                        className="text-xs font-medium text-[#3B5BDB] hover:underline"
+                      >
+                        ← กลับไปแก้ไขเรื่องที่เล่า
+                      </button>
+                    </div>
+
+                    <CbtCycleSvg
+                      reflection={displayedCbt}
+                      onChange={(updated) => {
+                        setEditedCbtResult(updated);
+                        setRehydrateEnabled(false);
+                        if (!userEditedCbt) {
+                          setUserEditedCbt(true);
+                          setStats(recordLocalPrivacyEvent({ edited: true }));
+                        }
+                      }}
+                      hasMappingTable={Object.keys(deidResult.mappingTable).length > 0}
+                      autoMaskedCount={deidResult.piiCount}
+                      rehydrateEnabled={rehydrateEnabled}
+                      onToggleRehydrate={setRehydrateEnabled}
+                    />
+
+                    <SafePlaceSection
+                      need={displayedCbt.broad_emotional_need}
+                      reflection={displayedCbt}
+                      onSelectNeed={(need: BroadEmotionalNeed) =>
+                        setEditedCbtResult({ ...editedCbtResult, broad_emotional_need: need })
+                      }
+                      safetyLevel={effectiveSafetyLevel}
+                      lowStimulationMode={consent.lowStimulationMode}
+                      skipped={safePlaceSkipped}
+                      onSkip={() => setSafePlaceSkipped(true)}
+                      onRestore={() => setSafePlaceSkipped(false)}
+                    />
+
+                    {/* Step 6: Resonance Feedback + Local Save + Export */}
+                    <section className="no-print rounded-3xl border border-[#DCE4F2] bg-white p-6 shadow-sm">
+                      <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+                        <div>
+                          <h3 className="font-play text-base font-bold text-[#162033]">
+                            ส่วนนี้ตรงกับความรู้สึกของคุณแค่ไหน?
+                          </h3>
+                          <p className="mt-0.5 text-xs text-[#4A5873]">
+                            ผลสรุปเป็นเพียงตัวช่วยตั้งต้น คุณสามารถแก้ข้อความข้างบนหรือบันทึกเก็บไว้ดูคนเดียวได้
+                          </p>
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            {[
+                              { score: 1, label: 'ยังไม่ตรงเลย' },
+                              { score: 2, label: 'ตรงเล็กน้อย' },
+                              { score: 3, label: 'ตรงปานกลาง' },
+                              { score: 4, label: 'ค่อนข้างตรง' },
+                              { score: 5, label: 'ตรงกับใจมาก' },
+                            ].map((opt) => (
+                              <button
+                                key={opt.score}
+                                type="button"
+                                onClick={() => setResonanceScore(opt.score)}
+                                className={`min-h-[38px] rounded-xl px-3 py-1.5 text-xs font-medium transition-colors ${
+                                  resonanceScore === opt.score
+                                    ? 'bg-[#3B5BDB] text-white'
+                                    : 'border border-[#DCE4F2] bg-[#F8FAFD] text-[#334155] hover:bg-[#EEF4FF]'
+                                }`}
+                              >
+                                {opt.score}. {opt.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-3 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              downloadPlainText({
+                                id: 'preview',
+                                createdAt: new Date().toISOString(),
+                                inputMethod,
+                                safetyLevel: effectiveSafetyLevel,
+                                cbt: displayedCbt,
+                                userEdited: userEditedCbt,
+                              })
+                            }
+                            className="min-h-[44px] rounded-xl border border-[#DCE4F2] bg-white px-4 py-2 text-sm font-medium text-[#162033] hover:bg-[#F4F7FB]"
+                          >
+                            ส่งออกข้อความ (.TXT)
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={handleSaveToLocalEncryptedHistory}
+                            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#3B5BDB] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#2F4AC2]"
+                          >
+                            <Save className="h-4 w-4" />
+                            บันทึกแบบเข้ารหัสบนเครื่อง
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={handleResetSession}
+                            className="min-h-[44px] rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-4 py-2 text-sm font-medium text-[#334155] hover:bg-[#EEF4FF]"
+                          >
+                            เริ่มเรื่องใหม่
+                          </button>
+                        </div>
+                      </div>
+
+                      {savedNotice && (
+                        <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-[#A7F3D0] bg-[#ECFDF5] p-4 sm:flex-row sm:items-center sm:justify-between">
+                          <p className="flex items-center gap-2 text-xs font-medium text-[#0F766E]">
+                            <CheckCircle2 className="h-4 w-4 shrink-0" />
+                            บันทึกลง Thought Record Diary (เข้ารหัส AES-GCM) เรียบร้อยแล้ว
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab('history')}
+                            className="inline-flex min-h-[38px] items-center justify-center rounded-xl bg-[#0F766E] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#0D625B] shrink-0"
+                          >
+                            ดู Thought Record Diary (รายวัน · รายสัปดาห์ · รายเดือน) →
+                          </button>
+                        </div>
+                      )}
+                      {apiError && (
+                        <p className="mt-3 text-xs text-[#B91C1C]">{apiError}</p>
+                      )}
+                    </section>
+                  </div>
+                )}
+              </div>
+            )}
+          </>
+        )}
+
+        {activeTab === 'history' && (
+          <LocalHistoryAndExport
+            entries={history}
+            onDeleteEntry={handleDeleteEntry}
+            onStartNew={() => {
+              setActiveTab('reflect');
+              setPipelineStep('input');
+            }}
+            googleUser={googleUser}
+            hasGmailToken={hasGmailToken}
+            authLoading={authLoading}
+            authError={authError}
+            onRequestGoogleSignIn={handleGoogleSignIn}
+            onTokenExpired={() => setHasGmailToken(false)}
+          />
+        )}
+
+        {activeTab === 'privacy' && (
+          <WhatWeStoreView
+            consent={consent}
+            onUpdateConsent={handleUpdateConsent}
+            stats={stats}
+            quota={quota}
+            onWipeAllData={handleWipeAllData}
+            googleUser={googleUser}
+            hasGmailToken={hasGmailToken}
+            authLoading={authLoading}
+            authError={authError}
+            onGoogleSignIn={handleGoogleSignIn}
+            onGoogleSignOut={handleGoogleSignOut}
+          />
+        )}
+      </main>
+
+      <footer className="no-print mx-auto mt-10 max-w-6xl border-t border-[#DCE4F2] px-4 pt-5 text-xs text-[#64748B] sm:px-6 hidden md:flex md:items-center md:justify-between">
+        <span>
+          KitArRai (คิดอะไร) · เครื่องมือสะท้อนความคิดเพื่อดูแลใจเบื้องต้น (ไม่ใช่การวินิจฉัยหรือการรักษาทางการแพทย์)
+        </span>
+        <span>
+          สายด่วนสุขภาพจิต 1323 · ฉุกเฉินทางการแพทย์ 1669 · แจ้งเหตุ 191
+        </span>
+      </footer>
+
+      <nav
+        aria-label="เมนูหลักมือถือ"
+        className="no-print fixed bottom-0 left-0 right-0 z-30 grid h-16 grid-cols-4 border-t border-[#DCE4F2] bg-white/95 backdrop-blur-md md:hidden"
+      >
+        <button
+          type="button"
+          onClick={() => setActiveTab('reflect')}
+          className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium ${
+            activeTab === 'reflect' ? 'text-[#3B5BDB]' : 'text-[#4A5873]'
+          }`}
+        >
+          <PenLine className="h-5 w-5" />
+          <span>คิดอะไร</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('history')}
+          className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium ${
+            activeTab === 'history' ? 'text-[#3B5BDB]' : 'text-[#4A5873]'
+          }`}
+        >
+          <BookOpen className="h-5 w-5" />
+          <span>Diary ({history.length})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('privacy')}
+          className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium ${
+            activeTab === 'privacy' ? 'text-[#3B5BDB]' : 'text-[#4A5873]'
+          }`}
+        >
+          <Shield className="h-5 w-5" />
+          <span>ความเป็นส่วนตัว</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowEmergencyModal(true)}
+          className="flex flex-col items-center justify-center gap-1 text-[11px] font-semibold text-[#B91C1C]"
+        >
+          <Compass className="h-5 w-5" />
+          <span>ช่วยเหลือ 1323</span>
+        </button>
+      </nav>
+
+      {showEmergencyModal && (
+        <CrisisUi
+          isModal
+          onClose={() => setShowEmergencyModal(false)}
+          onHotlineTap={handleHotlineTap}
+        />
+      )}
+
+      <OfflineIndicator />
+    </div>
+  );
+}

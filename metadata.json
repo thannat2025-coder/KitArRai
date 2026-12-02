@@ -1,0 +1,10 @@
+{
+  "name": "KitArRai - คุณคิดอะไรอยู่เราช่วยจด",
+  "description": "เครื่องมือช่วยเรียบเรียงความคิด อารมณ์ และพฤติกรรมด้วยเสียงและข้อความภาษาไทย แบบเป็นส่วนตัวบนเครื่องผู้ใช้ พร้อมภาพพื้นที่ปลอดภัย (ไม่ใช่การวินิจฉัยหรือการรักษา)",
+  "requestFramePermissions": [
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

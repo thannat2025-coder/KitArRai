@@ -3,10 +3,10 @@ import {
   BookOpen,
   CheckCircle2,
   Compass,
+  Info,
   PenLine,
   PhoneCall,
   Save,
-  Shield,
 } from 'lucide-react';
 import type {
   BroadEmotionalNeed,
@@ -353,7 +353,7 @@ export default function App() {
   const handleSaveToLocalEncryptedHistory = async () => {
     if (!displayedCbt) return;
     if (!consent?.consentLocalEncryptedHistory) {
-      setApiError('คุณปิดการบันทึกบนเครื่องไว้ (สามารถเปิดใหม่ได้ในหน้า สิ่งที่แอปเก็บไว้)');
+      setApiError('คุณปิดการบันทึกบนเครื่องไว้ (สามารถเปิดใหม่ได้ในหน้า ข้อมูลเกี่ยวกับแอป)');
       return;
     }
 
@@ -495,7 +495,7 @@ export default function App() {
                   : 'hover:text-[#162033]'
               }`}
             >
-              สิ่งที่แอปเก็บไว้
+              ข้อมูลเกี่ยวกับแอป
             </button>
           </nav>
 
@@ -782,8 +782,8 @@ export default function App() {
             activeTab === 'privacy' ? 'text-[#3B5BDB]' : 'text-[#4A5873]'
           }`}
         >
-          <Shield className="h-5 w-5" />
-          <span>ความเป็นส่วนตัว</span>
+          <Info className="h-5 w-5" />
+          <span>เกี่ยวกับแอป</span>
         </button>
         <button
           type="button"

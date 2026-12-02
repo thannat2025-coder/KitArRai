@@ -224,6 +224,13 @@ export function rehydrateCbtResult(
     behaviors_or_urges: rehydrateText(cbt.behaviors_or_urges, mappingTable),
     empathic_reflection: rehydrateText(cbt.empathic_reflection, mappingTable),
     gentle_next_step: rehydrateText(cbt.gentle_next_step, mappingTable),
+    story_theme: cbt.story_theme
+      ? {
+          ...cbt.story_theme,
+          title_th: rehydrateText(cbt.story_theme.title_th, mappingTable),
+          mood_caption_th: rehydrateText(cbt.story_theme.mood_caption_th, mappingTable),
+        }
+      : undefined,
     emotions: cbt.emotions.map((e) => ({
       ...e,
       label: rehydrateText(e.label, mappingTable),

@@ -1,5 +1,16 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Mic, Square, AlertTriangle, Sparkles, UploadCloud, ShieldCheck, Cpu } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Mic,
+  Square,
+  AlertTriangle,
+  Sparkles,
+  UploadCloud,
+  ShieldCheck,
+  Cpu,
+  HelpCircle,
+  ArrowRight,
+  ArrowLeft,
+} from 'lucide-react';
 import type { QuotaStatus, SafetyGateResult } from '../types/cbt';
 import { runSafetyGateWithTimeout } from '../lib/safetyGate';
 
@@ -43,8 +54,8 @@ interface VoiceTextInputProps {
   isAnalyzing: boolean;
   apiError: string | null;
   autoDeidPreviewCount: number;
-  onAutoReflectSubmit: () => void;
-  onUseLocalOnlyTemplate: () => void;
+  onAutoReflectSubmit: (overrideText?: string) => void;
+  onUseLocalOnlyTemplate: (overrideText?: string) => void;
 }
 
 const SAMPLE_PROMPTS: { label: string; text: string }[] = [
@@ -87,6 +98,29 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [simulateTimeoutError, setSimulateTimeoutError] = useState(false);
 
+  // 3-step guided story mode ("หากไม่รู้ว่าจะเริ่มเล่ายังไงให้กดปุ่มนี้")
+  const [guidedMode, setGuidedMode] = useState(false);
+  const [guidedStep, setGuidedStep] = useState<1 | 2 | 3>(1);
+  const [stepSituation, setStepSituation] = useState('');
+  const [stepFeelThink, setStepFeelThink] = useState('');
+  const [stepCoping, setStepCoping] = useState('');
+
+  const assembledGuidedText = useMemo(() => {
+    const parts: string[] = [];
+    if (stepSituation.trim()) {
+      parts.push(`วันนี้เจอเหตุการณ์: ${stepSituation.trim()}`);
+    }
+    if (stepFeelThink.trim()) {
+      parts.push(`ความรู้สึกและความคิด: ${stepFeelThink.trim()}`);
+    }
+    if (stepCoping.trim()) {
+      parts.push(`การจัดการความคิดและอารมณ์ที่ทำไปแล้ว: ${stepCoping.trim()}`);
+    }
+    return parts.join('\n');
+  }, [stepSituation, stepFeelThink, stepCoping]);
+
+  const effectiveTextForSafety = guidedMode ? assembledGuidedText : text;
+
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
@@ -103,12 +137,12 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
   useEffect(() => {
     let active = true;
     const timer = setTimeout(async () => {
-      if (!text.trim() && !simulateTimeoutError) {
+      if (!effectiveTextForSafety.trim() && !simulateTimeoutError) {
         const res = await runSafetyGateWithTimeout('', 'input_raw');
         if (active) onSafetyEvaluated(res);
         return;
       }
-      const res = await runSafetyGateWithTimeout(text, 'input_raw', {
+      const res = await runSafetyGateWithTimeout(effectiveTextForSafety, 'input_raw', {
         simulateFailSafeError: simulateTimeoutError,
       });
       if (active) onSafetyEvaluated(res);
@@ -118,7 +152,7 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
       active = false;
       clearTimeout(timer);
     };
-  }, [text, simulateTimeoutError, onSafetyEvaluated]);
+  }, [effectiveTextForSafety, simulateTimeoutError, onSafetyEvaluated]);
 
   const startOnDeviceVoice = () => {
     setVoiceError(null);
@@ -271,6 +305,195 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
   };
 
   const lowConfidence = sttConfidence !== null && sttConfidence < 0.72;
+
+  const handleGuidedSubmitNow = (useLocalOnly = false) => {
+    const combined = assembledGuidedText.trim();
+    if (combined.length < 5) return;
+    onTextChange(combined);
+    onInputMethodChange('text');
+    if (useLocalOnly || !canUseCloud) {
+      onUseLocalOnlyTemplate(combined);
+    } else {
+      onAutoReflectSubmit(combined);
+    }
+  };
+
+  if (guidedMode) {
+    const currentStepValue =
+      guidedStep === 1 ? stepSituation : guidedStep === 2 ? stepFeelThink : stepCoping;
+    const setCurrentStepValue =
+      guidedStep === 1
+        ? setStepSituation
+        : guidedStep === 2
+          ? setStepFeelThink
+          : setStepCoping;
+
+    return (
+      <div className="space-y-5">
+        <div className="rounded-3xl border border-[#DCE4F2] bg-white p-6 sm:p-8 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#3B5BDB]">
+                <HelpCircle className="h-4 w-4" />
+                <span>ผู้ช่วยเล่าเรื่องทีละคำถาม · ขั้นตอนที่ {guidedStep} / 3</span>
+              </div>
+              <h2 className="font-play mt-1.5 text-xl sm:text-2xl font-bold text-[#162033]">
+                {guidedStep === 1
+                  ? '1. วันนี้เจออะไรมาบ้าง?'
+                  : guidedStep === 2
+                    ? '2. ตอนนั้นรู้สึกอะไร และคิดอะไรขึ้นมาบ้าง?'
+                    : '3. แล้วจัดการความคิดและอารมณ์นั้นไปแล้วยังไงบ้าง?'}
+              </h2>
+              <p className="mt-1 text-xs sm:text-sm text-[#4A5873]">
+                {guidedStep === 1
+                  ? 'เล่าเหตุการณ์ที่เกิดขึ้นคร่าวๆ ได้เลย ระบบจะปิดบังชื่อบุคคลและข้อมูลส่วนตัวให้อัตโนมัติ'
+                  : guidedStep === 2
+                    ? 'บอกความรู้สึกที่มี (เช่น กังวล เศร้า โกรธ เต็ม 10 กี่คะแนน) และความคิดที่ผุดขึ้นมาในใจ (เชื่อกี่เปอร์เซ็นต์)'
+                    : 'เล่าว่าได้ทำอะไรลงไป พยายามรับมือแบบไหน หรือหากยังไม่ได้ทำอะไรก็พิมพ์บอกตามจริงได้เลย'}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (assembledGuidedText.trim()) {
+                  onTextChange(assembledGuidedText);
+                }
+                setGuidedMode(false);
+              }}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3.5 py-1.5 text-xs font-medium text-[#334155] hover:bg-[#EEF4FF]"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              กลับไปหน้าพิมพ์อิสระ
+            </button>
+          </div>
+
+          {/* Step progress indicator */}
+          <div className="mt-4 grid grid-cols-3 gap-2">
+            {[
+              { num: 1 as const, label: '1. วันนี้เจออะไร' },
+              { num: 2 as const, label: '2. รู้สึก & คิดอะไร' },
+              { num: 3 as const, label: '3. จัดการไปยังไงบ้าง' },
+            ].map((item) => (
+              <button
+                key={item.num}
+                type="button"
+                onClick={() => setGuidedStep(item.num)}
+                className={`rounded-xl px-3 py-2 text-left text-xs font-medium transition-colors ${
+                  guidedStep === item.num
+                    ? 'bg-[#3B5BDB] text-white'
+                    : guidedStep > item.num
+                      ? 'bg-[#ECFDF5] text-[#0F766E] border border-[#A7F3D0]'
+                      : 'bg-[#F8FAFD] text-[#64748B] border border-[#E2E8F5]'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+
+          <textarea
+            rows={5}
+            maxLength={1500}
+            value={currentStepValue}
+            onChange={(e) => setCurrentStepValue(e.target.value)}
+            placeholder={
+              guidedStep === 1
+                ? 'เช่น วันนี้ตอนบ่ายหัวหน้าทักเรื่องงานที่ยังไม่เสร็จ...'
+                : guidedStep === 2
+                  ? 'เช่น รู้สึกกังวล 8/10 และคิดว่าเดี๋ยวต้องโดนตำหนิแน่ๆ (เชื่อ 80%) มีใจเต้นแรงด้วย...'
+                  : 'เช่น ลองนั่งพักเงียบๆ 5 นาที แล้วค่อยๆ ทักไปขอเลื่อนส่งเป็นพรุ่งนี้...'
+            }
+            className="mt-4 w-full rounded-2xl border border-[#CBD5E1] bg-[#F8FAFD] p-4 text-[15px] leading-relaxed text-[#162033] placeholder:text-[#64748B] focus:border-[#3B5BDB] focus:bg-white focus:outline-none"
+          />
+
+          {guidedStep === 3 && assembledGuidedText.trim().length > 0 && (
+            <div className="mt-4 rounded-2xl border border-[#E2E8F5] bg-[#F8FAFD] p-4">
+              <p className="text-xs font-semibold text-[#162033]">
+                สรุปเรื่องราวที่คุณตอบมาทั้ง 3 คำถาม:
+              </p>
+              <pre className="mt-2 whitespace-pre-wrap font-sans text-xs leading-relaxed text-[#334155]">
+                {assembledGuidedText}
+              </pre>
+            </div>
+          )}
+
+          {safetyResult && safetyResult.level === 2 && (
+            <div className="mt-4 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-4 text-xs text-[#92400E]">
+              <p className="font-semibold">โหมดดูแลความปลอดภัยระดับกลาง (Safety Gate ระดับ 2)</p>
+              <p className="mt-1 leading-relaxed">{safetyResult.guidanceMessage}</p>
+            </div>
+          )}
+
+          {apiError && (
+            <div
+              role="alert"
+              className="mt-4 flex flex-col gap-3 rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-4 text-sm text-[#991B1B] sm:flex-row sm:items-center sm:justify-between"
+            >
+              <span>{apiError}</span>
+              <button
+                type="button"
+                onClick={() => handleGuidedSubmitNow(true)}
+                className="shrink-0 rounded-lg border border-[#991B1B]/30 bg-white px-3.5 py-2 text-xs font-semibold text-[#991B1B] hover:bg-[#FEE2E2]"
+              >
+                จัดโครงสร้างบนเครื่องเองทันที
+              </button>
+            </div>
+          )}
+
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#E8EDF7] pt-5">
+            <div>
+              {guidedStep > 1 && (
+                <button
+                  type="button"
+                  onClick={() => setGuidedStep((s) => (s === 3 ? 2 : 1))}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#DCE4F2] bg-white px-4 py-2 text-xs sm:text-sm font-medium text-[#334155] hover:bg-[#F4F7FB]"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  ย้อนกลับ
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              {guidedStep < 3 ? (
+                <button
+                  type="button"
+                  disabled={!currentStepValue.trim()}
+                  onClick={() => setGuidedStep((s) => (s === 1 ? 2 : 3))}
+                  className="inline-flex min-h-[46px] items-center gap-2 rounded-2xl bg-[#3B5BDB] px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#2F4AC2] disabled:cursor-not-allowed disabled:bg-[#B4C0DB]"
+                >
+                  ไปต่อ
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    disabled={assembledGuidedText.trim().length < 5 || isAnalyzing}
+                    onClick={() => handleGuidedSubmitNow(true)}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#DCE4F2] bg-white px-4 py-2 text-xs font-medium text-[#334155] hover:bg-[#F4F7FB] disabled:opacity-50"
+                  >
+                    <Cpu className="h-4 w-4 text-[#0F766E]" />
+                    จัดโครงสร้างบนเครื่องเอง
+                  </button>
+                  <button
+                    type="button"
+                    disabled={assembledGuidedText.trim().length < 5 || isAnalyzing}
+                    onClick={() => handleGuidedSubmitNow(false)}
+                    className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-[#3B5BDB] px-6 py-3 text-sm font-semibold text-white shadow-sm hover:bg-[#2F4AC2] disabled:cursor-not-allowed disabled:bg-[#B4C0DB]"
+                  >
+                    <Sparkles className="h-4 w-4" />
+                    {isAnalyzing ? 'กำลังปิดบังข้อมูล & เรียบเรียงความคิด...' : 'เรียบเรียงความคิดทันที'}
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-5">
@@ -467,7 +690,7 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
             <span>{apiError}</span>
             <button
               type="button"
-              onClick={onUseLocalOnlyTemplate}
+              onClick={() => onUseLocalOnlyTemplate()}
               className="shrink-0 rounded-lg border border-[#991B1B]/30 bg-white px-3.5 py-2 text-xs font-semibold text-[#991B1B] hover:bg-[#FEE2E2]"
             >
               จัดโครงสร้างบนเครื่องเองทันที
@@ -508,7 +731,7 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
             <button
               type="button"
               disabled={text.trim().length < 5 || isAnalyzing}
-              onClick={onUseLocalOnlyTemplate}
+              onClick={() => onUseLocalOnlyTemplate()}
               className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#DCE4F2] bg-white px-4 py-2.5 text-xs font-medium text-[#334155] hover:bg-[#F4F7FB] disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Cpu className="h-4 w-4 text-[#0F766E]" />
@@ -519,7 +742,7 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
               <button
                 type="button"
                 disabled={text.trim().length < 5 || isAnalyzing}
-                onClick={onAutoReflectSubmit}
+                onClick={() => onAutoReflectSubmit()}
                 className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-2xl bg-[#3B5BDB] px-6 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#2F4AC2] disabled:cursor-not-allowed disabled:bg-[#B4C0DB] whitespace-nowrap"
               >
                 <Sparkles className="h-4 w-4" />
@@ -529,13 +752,39 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
               <button
                 type="button"
                 disabled={text.trim().length < 5 || isAnalyzing}
-                onClick={onUseLocalOnlyTemplate}
+                onClick={() => onUseLocalOnlyTemplate()}
                 className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-2xl bg-[#3B5BDB] px-6 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#2F4AC2] disabled:cursor-not-allowed disabled:bg-[#B4C0DB] whitespace-nowrap"
               >
                 เรียบเรียงความคิดบนเครื่องทันที
               </button>
             )}
           </div>
+        </div>
+
+        {/* Bottom Prompt for Guided Step-by-Step Story Builder */}
+        <div className="mt-5 flex flex-col gap-3 rounded-2xl border border-[#D8E5FA] bg-[#F4F7FC] p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-2.5">
+            <HelpCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#3B5BDB]" />
+            <div>
+              <p className="text-sm font-semibold text-[#162033]">
+                หากไม่รู้ว่าจะเริ่มเล่ายังไง ให้กดปุ่มนี้
+              </p>
+              <p className="mt-0.5 text-xs text-[#4A5873]">
+                เราจะค่อยๆ ถามทีละคำถาม (วันนี้เจออะไร → รู้สึก/คิดอะไร → จัดการไปยังไงบ้าง) แล้วเรียบเรียงให้ทันที
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setGuidedStep(1);
+              setGuidedMode(true);
+            }}
+            className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-white border border-[#3B5BDB] px-4 py-2 text-xs sm:text-sm font-semibold text-[#3B5BDB] hover:bg-[#EEF4FF]"
+          >
+            เล่าทีละคำถาม
+            <ArrowRight className="h-4 w-4" />
+          </button>
         </div>
       </div>
     </div>

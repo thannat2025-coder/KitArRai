@@ -39,14 +39,35 @@ const PERIOD_LABELS: Record<DiaryPeriod, string> = {
   monthly: 'รายเดือน (30 วันล่าสุด)',
 };
 
+function formatEmotionLabel(em: {
+  label: string;
+  intensity_10?: number | null;
+  suggested_intensity: number;
+}): string {
+  if (typeof em.intensity_10 === 'number') {
+    return `${em.label} (${em.intensity_10}/10)`;
+  }
+  if (em.suggested_intensity > 0) {
+    return `${em.label} (${em.suggested_intensity}%)`;
+  }
+  return `${em.label} (ยังไม่ให้คะแนน)`;
+}
+
 export function buildPlainTextSummary(entry: StoredReflectionEntry): string {
   const dateStr = new Date(entry.createdAt).toLocaleString('th-TH', {
     dateStyle: 'long',
     timeStyle: 'short',
   });
-  const emotions = entry.cbt.emotions
-    .map((e) => `- ${e.label}: ${e.suggested_intensity}%`)
-    .join('\n');
+  const emotions =
+    entry.cbt.emotions.length > 0
+      ? entry.cbt.emotions.map((e) => `- ${formatEmotionLabel(e)}`).join('\n')
+      : '- ยังไม่ระบุ';
+
+  const beliefText =
+    entry.cbt.thought_belief_percent !== null &&
+    entry.cbt.thought_belief_percent !== undefined
+      ? ` (ระดับความเชื่อในความคิดนี้: ${entry.cbt.thought_belief_percent}%)`
+      : '';
 
   return [
     '=== บันทึกสะท้อนความคิด KitArRai (คิดอะไร) ===',
@@ -54,10 +75,10 @@ export function buildPlainTextSummary(entry: StoredReflectionEntry): string {
     'หมายเหตุ: สรุปนี้จัดทำโดยผู้ใช้เพื่อช่วยเรียบเรียงความคิด ไม่ใช่เวชระเบียนหรือการวินิจฉัยโรค',
     '',
     '1. สถานการณ์:',
-    entry.cbt.situation,
+    entry.cbt.situation || 'ยังไม่ระบุ',
     '',
-    '2. ความคิดที่ผุดขึ้น:',
-    entry.cbt.automatic_thoughts,
+    `2. ความคิดที่ผุดขึ้น${beliefText}:`,
+    entry.cbt.automatic_thoughts || 'ยังไม่ระบุ',
     '',
     '2.1 อคติทางความคิด (Cognitive Biases):',
     entry.cbt.cognitive_biases && entry.cbt.cognitive_biases.length > 0
@@ -68,16 +89,16 @@ export function buildPlainTextSummary(entry: StoredReflectionEntry): string {
     emotions,
     '',
     '4. อาการทางกาย:',
-    entry.cbt.physical_sensations,
+    entry.cbt.physical_sensations || 'ยังไม่ระบุ',
     '',
     '5. พฤติกรรมหรือแรงกระตุ้น:',
-    entry.cbt.behaviors_or_urges,
+    entry.cbt.behaviors_or_urges || 'ยังไม่ระบุ',
     '',
     '6. ข้อความสะท้อนความเข้าใจ:',
-    entry.cbt.empathic_reflection,
+    entry.cbt.empathic_reflection || 'ยังไม่ระบุ',
     '',
     '7. ก้าวเล็กๆ ที่วางแผนไว้:',
-    entry.cbt.gentle_next_step,
+    entry.cbt.gentle_next_step || 'ยังไม่ระบุ',
   ].join('\n');
 }
 
@@ -96,7 +117,7 @@ export function downloadPlainText(entry: StoredReflectionEntry): void {
 
 interface PeriodSummaryStats {
   filtered: StoredReflectionEntry[];
-  topEmotions: { label: string; avgIntensity: number; count: number }[];
+  topEmotions: { label: string; avgScore10: number | null; count: number }[];
   stressors: string[];
   thoughts: string[];
   bodySignals: string[];
@@ -124,7 +145,7 @@ function summarizeDiaryPeriod(
     return diffDays <= 30 && diffDays >= -1;
   });
 
-  const emotionMap = new Map<string, { sum: number; count: number }>();
+  const emotionMap = new Map<string, { sum10: number; scoredCount: number; count: number }>();
   const stressors: string[] = [];
   const thoughts: string[] = [];
   const bodySignals: string[] = [];
@@ -137,9 +158,16 @@ function summarizeDiaryPeriod(
     for (const em of item.cbt.emotions) {
       const label = em.label.trim();
       if (!label) continue;
-      const prev = emotionMap.get(label) ?? { sum: 0, count: 0 };
+      const prev = emotionMap.get(label) ?? { sum10: 0, scoredCount: 0, count: 0 };
+      const score10 =
+        typeof em.intensity_10 === 'number'
+          ? em.intensity_10
+          : em.suggested_intensity > 0
+            ? Math.round(em.suggested_intensity / 10)
+            : null;
       emotionMap.set(label, {
-        sum: prev.sum + em.suggested_intensity,
+        sum10: prev.sum10 + (score10 ?? 0),
+        scoredCount: prev.scoredCount + (score10 !== null ? 1 : 0),
         count: prev.count + 1,
       });
     }
@@ -148,10 +176,10 @@ function summarizeDiaryPeriod(
   const topEmotions = Array.from(emotionMap.entries())
     .map(([label, v]) => ({
       label,
-      avgIntensity: Math.round(v.sum / v.count),
+      avgScore10: v.scoredCount > 0 ? Math.round((v.sum10 / v.scoredCount) * 10) / 10 : null,
       count: v.count,
     }))
-    .sort((a, b) => b.count - a.count || b.avgIntensity - a.avgIntensity);
+    .sort((a, b) => b.count - a.count || (b.avgScore10 ?? 0) - (a.avgScore10 ?? 0));
 
   return {
     filtered,
@@ -181,7 +209,11 @@ export function buildDiaryReportText(
   const emotionLines =
     summary.topEmotions.length > 0
       ? summary.topEmotions
-          .map((e) => `- ${e.label}: เฉลี่ย ${e.avgIntensity}% (พบ ${e.count} ครั้ง)`)
+          .map((e) =>
+            e.avgScore10 !== null
+              ? `- ${e.label}: เฉลี่ย ${e.avgScore10}/10 (พบ ${e.count} ครั้ง)`
+              : `- ${e.label}: ยังไม่ให้คะแนน (พบ ${e.count} ครั้ง)`
+          )
           .join('\n')
       : '- ยังไม่มีข้อมูลอารมณ์ในช่วงเวลานี้';
 
@@ -191,22 +223,28 @@ export function buildDiaryReportText(
         dateStyle: 'medium',
         timeStyle: 'short',
       });
-      const ems = entry.cbt.emotions
-        .map((e) => `${e.label} (${e.suggested_intensity}%)`)
-        .join(', ');
+      const ems =
+        entry.cbt.emotions.length > 0
+          ? entry.cbt.emotions.map((e) => formatEmotionLabel(e)).join(', ')
+          : 'ยังไม่ระบุ';
+      const beliefSuffix =
+        entry.cbt.thought_belief_percent !== null &&
+        entry.cbt.thought_belief_percent !== undefined
+          ? ` (เชื่อ ${entry.cbt.thought_belief_percent}%)`
+          : '';
       const biasesText =
         entry.cbt.cognitive_biases && entry.cbt.cognitive_biases.length > 0
           ? entry.cbt.cognitive_biases.map((b) => b.name_th).join(', ')
           : 'ยังไม่ระบุ';
       return [
         `[${idx + 1}] วันที่: ${dt}`,
-        `  สถานการณ์ / เรื่องที่เครียด: ${entry.cbt.situation}`,
-        `  ความคิดอัตโนมัติ: ${entry.cbt.automatic_thoughts}`,
+        `  สถานการณ์ / เรื่องที่เครียด: ${entry.cbt.situation || 'ยังไม่ระบุ'}`,
+        `  ความคิดอัตโนมัติ${beliefSuffix}: ${entry.cbt.automatic_thoughts || 'ยังไม่ระบุ'}`,
         `  อคติทางความคิด: ${biasesText}`,
         `  อารมณ์: ${ems}`,
-        `  อาการทางกาย: ${entry.cbt.physical_sensations}`,
-        `  การกระตุ้น / พฤติกรรม: ${entry.cbt.behaviors_or_urges}`,
-        `  ก้าวเล็กๆ / การดูแลใจ: ${entry.cbt.gentle_next_step}`,
+        `  อาการทางกาย: ${entry.cbt.physical_sensations || 'ยังไม่ระบุ'}`,
+        `  การกระตุ้น / พฤติกรรม: ${entry.cbt.behaviors_or_urges || 'ยังไม่ระบุ'}`,
+        `  ก้าวเล็กๆ / การดูแลใจ: ${entry.cbt.gentle_next_step || 'ยังไม่ระบุ'}`,
       ].join('\n');
     })
     .join('\n\n');
@@ -448,13 +486,15 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
           </div>
 
           <div className="rounded-2xl bg-[#FFFBEB] p-4">
-            <div className="text-xs font-semibold text-[#B45309]">อารมณ์ที่พบบ่อย & ระดับเฉลี่ย</div>
+            <div className="text-xs font-semibold text-[#B45309]">อารมณ์ที่พบบ่อย & คะแนนเฉลี่ย</div>
             {summary.topEmotions.length > 0 ? (
               <div className="mt-1.5 space-y-1 text-xs text-[#334155] tabular-nums">
                 {summary.topEmotions.slice(0, 3).map((e) => (
                   <div key={e.label} className="flex justify-between gap-2">
                     <span className="font-medium">{e.label}</span>
-                    <span>เฉลี่ย {e.avgIntensity}% ({e.count} ครั้ง)</span>
+                    <span>
+                      {e.avgScore10 !== null ? `เฉลี่ย ${e.avgScore10}/10` : 'ยังไม่ให้คะแนน'} ({e.count} ครั้ง)
+                    </span>
                   </div>
                 ))}
               </div>
@@ -494,7 +534,7 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
                   <th className="px-4 py-3.5 font-semibold">วัน-เวลา</th>
                   <th className="px-4 py-3.5 font-semibold">สถานการณ์ / เรื่องที่เครียด</th>
                   <th className="px-4 py-3.5 font-semibold">ความคิดอัตโนมัติ</th>
-                  <th className="px-4 py-3.5 font-semibold">อารมณ์ (%)</th>
+                  <th className="px-4 py-3.5 font-semibold">อารมณ์ (/10)</th>
                   <th className="px-4 py-3.5 font-semibold">ร่างกาย & พฤติกรรม</th>
                   <th className="no-print px-4 py-3.5 text-right font-semibold">จัดการ</th>
                 </tr>
@@ -511,12 +551,22 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
                         {dateLabel}
                       </td>
                       <td className="px-4 py-3.5 max-w-[200px] leading-relaxed">
-                        {entry.cbt.situation}
+                        {entry.cbt.situation || <span className="text-[#94A3B8]">ยังไม่ระบุ</span>}
                       </td>
                       <td className="px-4 py-3.5 max-w-[210px] leading-relaxed">
-                        <div>{entry.cbt.automatic_thoughts}</div>
+                        <div>
+                          {entry.cbt.automatic_thoughts || (
+                            <span className="text-[#94A3B8]">ยังไม่ระบุ</span>
+                          )}
+                        </div>
+                        {entry.cbt.thought_belief_percent !== null &&
+                          entry.cbt.thought_belief_percent !== undefined && (
+                            <div className="mt-1 text-[11px] font-medium text-[#3B5BDB]">
+                              เชื่อความคิดนี้ {entry.cbt.thought_belief_percent}%
+                            </div>
+                          )}
                         {entry.cbt.cognitive_biases && entry.cbt.cognitive_biases.length > 0 && (
-                          <div className="mt-1.5 text-[11px] font-medium text-[#BE123C]">
+                          <div className="mt-1 text-[11px] font-medium text-[#BE123C]">
                             เลนส์ความคิด:{' '}
                             {entry.cbt.cognitive_biases
                               .map((b) => b.name_th.split('(')[0].trim())
@@ -525,15 +575,25 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
                         )}
                       </td>
                       <td className="px-4 py-3.5 tabular-nums whitespace-nowrap">
-                        {entry.cbt.emotions.map((e, i) => (
-                          <div key={i}>
-                            {e.label} · {e.suggested_intensity}%
-                          </div>
-                        ))}
+                        {entry.cbt.emotions.length > 0 ? (
+                          entry.cbt.emotions.map((e, i) => (
+                            <div key={i}>{formatEmotionLabel(e)}</div>
+                          ))
+                        ) : (
+                          <span className="text-[#94A3B8]">ยังไม่ระบุ</span>
+                        )}
                       </td>
                       <td className="px-4 py-3.5 max-w-[200px] leading-relaxed text-[#4A5873]">
-                        <div>{entry.cbt.physical_sensations}</div>
-                        <div className="mt-1 text-[#162033]">{entry.cbt.behaviors_or_urges}</div>
+                        <div>
+                          {entry.cbt.physical_sensations || (
+                            <span className="text-[#94A3B8]">ยังไม่ระบุอาการทางกาย</span>
+                          )}
+                        </div>
+                        <div className="mt-1 text-[#162033]">
+                          {entry.cbt.behaviors_or_urges || (
+                            <span className="text-[#94A3B8]">ยังไม่ระบุพฤติกรรม</span>
+                          )}
+                        </div>
                       </td>
                       <td className="no-print px-4 py-3.5 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5">

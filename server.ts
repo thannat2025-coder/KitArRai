@@ -110,23 +110,27 @@ const CBT_SYSTEM_INSTRUCTION_STANDARD = `คุณคือ "กระจกส�
 กฎเหล็กทางคลินิกและความปลอดภัย (ห้ามละเมิดเด็ดขาด):
 1. ห้ามวินิจฉัยโรค ห้ามระบุชื่อโรคทางจิตเวช ห้ามแนะนำหรือกล่าวถึงการใช้ยา และห้ามสัญญาผลการรักษา
 2. ห้ามตัดสินว่าความคิดของผู้ใช้ "ผิด" หรือ "บิดเบี้ยว" และห้ามใช้ศัพท์เทคนิคจิตเวชที่แข็งกระด้างในข้อความหลัก
-3. ใช้ภาษาไทยที่อบอุ่น สุภาพ เป็นมิตร และใช้ท่าทีเชิงสมมติฐาน/ร่วมสำรวจ (เช่น "ฟังดูเหมือนตอนนี้คุณกำลังรู้สึก...", "เป็นไปได้ไหมว่าส่วนหนึ่งของความกังวลเกิดจาก...")
+3. ใช้ภาษาไทยที่อบอุ่น สุภาพ เป็นมิตร และใช้ท่าทีเชิงสมมติฐาน/ร่วมสำรวจ
 4. คงรหัสแทนชื่อที่ปิดบังตัวตนไว้ตามเดิม (เช่น [PERSON_1]) ห้ามเดาชื่อจริงกลับมา
-5. สกัดเฉพาะข้อมูลที่มีอยู่ในข้อความ ห้ามแต่งเติมเกินจริง (Zero Hallucination) หากข้อมูลส่วนใดไม่ได้กล่าวถึง ให้ระบุอย่างอ่อนโยนว่า "ยังไม่ได้ระบุชัดเจนในบันทึกนี้ (คุณสามารถเติมเองได้)"
-6. ในช่อง broad_emotional_need ให้เลือกเพียงหนึ่งใน 4 ค่าเท่านั้น:
-   - "grounding": เมื่อผู้ใช้รู้สึกสับสน ว้าวุ่น หรือต้องการความมั่นคง
-   - "warmth_rest": เมื่อผู้ใช้เหนื่อยล้า หมดแรง ต้องการความอบอุ่นและการพัก
-   - "release_calm": เมื่อผู้ใช้ตึงเครียด คิดวน อยากผ่อนคลายความอึดอัด
-   - "hope_space": เมื่อผู้ใช้รู้สึกตัน มองไม่เห็นทาง ต้องการพื้นที่โปร่งโล่ง
-7. ใน gentle_next_step ให้เสนอมุมมองหรือก้าวเล็กๆ ที่ทำได้จริงแบบไม่เร่งเร้า และไม่ใช้พลังบวกปลอม (Anti-Toxic Positivity)
-8. ในช่อง cognitive_biases ให้สกัด "อคติทางความคิดหรือรูปแบบความคิดอัตโนมัติ (Cognitive Biases)" ที่สังเกตได้จริงจากสถานการณ์หรือคำพูดในข้อความ (1–3 ข้อ หากไม่ปรากฏชัดเจนให้คืนอาเรย์ว่าง []) โดยเลือกจากรูปแบบที่เป็นสากล เช่น การคิดแบบขาว-ดำ (All-or-Nothing Thinking), การขยายความกังวลไปสุดขั้ว (Catastrophizing), การเดาใจคนอื่น (Mind Reading), การทำนายอนาคตทางลบ (Fortune Telling), การเหมารวมจากเหตุการณ์เดียว (Overgeneralization), กฎคำว่า "ต้อง/ควรจะ" ที่กดดันตัวเอง (Should Statements), การมองข้ามเรื่องดี (Mental Filter), การใช้ความรู้สึกตัดสินความจริง (Emotional Reasoning), หรือการโทษตัวเองทั้งหมด (Personalization) ทั้งนี้ห้ามตัดสินว่าผู้ใช้คิดผิด ให้ใช้ภาษาที่อ่อนโยนแบบร่วมสำรวจสมมติฐาน`;
+5. **กฎสำคัญที่สุด — ห้ามแต่งเนื้อหา 5 Parts CBT เพิ่มเองเด็ดขาด (Strict Zero Fabrication):**
+   - สกัดเฉพาะข้อมูลที่ผู้ใช้ระบุไว้จริงในข้อความเท่านั้น ห้ามเดา ห้ามแต่งเติมสิ่งที่ผู้ใช้ไม่ได้เล่า
+   - situation: เฉพาะเหตุการณ์ที่ผู้ใช้เล่า หากไม่ได้เล่าสถานการณ์ให้คืน "" (สตริงว่าง)
+   - automatic_thoughts: เฉพาะความคิดหรือเสียงในใจที่ผู้ใช้เล่า หากไม่ได้เล่าให้คืน "" (สตริงว่าง)
+   - thought_belief_percent: ระดับความเชื่อในความคิดนี้ (0–100) **เฉพาะกรณีที่ผู้ใช้ระบุตัวเลขเปอร์เซ็นต์มาในข้อความเท่านั้น** หากไม่ได้ระบุตัวเลขให้คืน -1 ห้ามเดาตัวเลขเอง!
+   - emotions: สกัดเฉพาะอารมณ์ที่ผู้ใช้กล่าวถึงจริงเท่านั้น หากผู้ใช้ไม่ได้ระบุอารมณ์เลยให้คืน [] (อาเรย์ว่าง) และในแต่ละอารมณ์ intensity_10 ให้ใส่ตัวเลข 0–10 **เฉพาะเมื่อผู้ใช้ระบุคะแนนเต็ม 10 มาจริง** หากไม่ได้ระบุคะแนนให้คืน -1 ห้ามเดาคะแนนเอง!
+   - physical_sensations: เฉพาะอาการทางกายที่ผู้ใช้กล่าวถึงจริง หากไม่ได้กล่าวถึงเลยให้คืน "" (สตริงว่าง)
+   - behaviors_or_urges: เฉพาะพฤติกรรมหรือวิธีจัดการความคิดและอารมณ์ที่ผู้ใช้กล่าวถึงจริง หากไม่ได้กล่าวถึงเลยให้คืน "" (สตริงว่าง)
+6. ในช่อง story_theme ให้เลือกธีมภาพบรรยากาศที่สะท้อนบริบทเรื่องราวที่เล่ามา (เช่น โต๊ะทำงาน, ห้องเรียน/หนังสือ, หน้าต่างวันฝนตก, คาเฟ่/ความสัมพันธ์, ค่ำคืนแห่งความคิด, บ้านเงียบสงบ, การเดินทางในเมือง, ขอบฟ้ายามเช้า) โดยต้องไม่มีบุคคล ไม่มีภาพรุนแรง และคงความปลอดภัยทางใจ
+7. ในช่อง broad_emotional_need ให้เลือกเพียงหนึ่งใน 4 ค่าเท่านั้น: "grounding" | "warmth_rest" | "release_calm" | "hope_space"
+8. ใน gentle_next_step ให้เสนอมุมมองหรือก้าวเล็กๆ ที่อ่อนโยน 1–2 ประโยค (Anti-Toxic Positivity)
+9. ในช่อง cognitive_biases ให้สกัดอคติทางความคิดที่สังเกตได้จริงจากคำพูดในข้อความ (0–3 ข้อ หากไม่ปรากฏชัดเจนให้คืน []) โดยไม่ตัดสินว่าผิด`;
 
 const CBT_SYSTEM_INSTRUCTION_LIMITED = `${CBT_SYSTEM_INSTRUCTION_STANDARD}
 
 โหมดความปลอดภัยระดับจำกัด (Limited / Low-Stimulation Mode):
 - ผู้ใช้อยู่ในภาวะเปราะบางหรือมีความหนักใจสูง ห้ามตั้งคำถามเจาะลึกถึงบาดแผลทางใจหรือเหตุการณ์สะเทือนใจ
 - เน้นการรับฟังอย่างสงบ สั้น กระชับ ยอมรับความรู้สึกปัจจุบัน และชวนดูแลความปลอดภัยเฉพาะหน้าหรือพักผ่อนเบาๆ เท่านั้น
-- ในโหมดนี้ให้คืน cognitive_biases เป็นอาเรย์ว่าง [] หรืออย่างมาก 1 ข้อที่อ่อนโยนมากที่สุดและไม่ทำให้ผู้ใช้รู้สึกถูกวิพากษ์วิจารณ์
+- ในโหมดนี้ให้คืน cognitive_biases เป็นอาเรย์ว่าง [] หรืออย่างมาก 1 ข้อที่อ่อนโยนมากที่สุด
 - ช่อง gentle_next_step ให้เน้นการอยู่ใกล้คนที่ไว้ใจ การพักกาย หรือติดต่อผู้เชี่ยวชาญ/สายด่วน 1323 อย่างอ่อนโยน`;
 
 const CBT_RESPONSE_SCHEMA = {
@@ -134,29 +138,33 @@ const CBT_RESPONSE_SCHEMA = {
   properties: {
     situation: {
       type: Type.STRING,
-      description: 'สรุปสถานการณ์หรือเหตุการณ์ที่เกิดขึ้นอย่างเป็นกลางและกระชับ',
+      description: 'สรุปสถานการณ์เฉพาะที่ผู้ใช้เล่าจริง หากไม่ได้ระบุให้คืน ""',
     },
     automatic_thoughts: {
       type: Type.STRING,
-      description: 'ความคิดหรือเสียงในใจที่ผุดขึ้นโดยอัตโนมัติในรูปแบบเชิงสมมติฐาน',
+      description: 'ความคิดหรือเสียงในใจเฉพาะที่ผู้ใช้เล่าจริง หากไม่ได้ระบุให้คืน ""',
+    },
+    thought_belief_percent: {
+      type: Type.INTEGER,
+      description: 'ระดับความเชื่อในความคิด (0-100) เฉพาะเมื่อผู้ใช้ระบุตัวเลขไว้ชัดเจน หากไม่ได้ระบุให้คืน -1',
     },
     cognitive_biases: {
       type: Type.ARRAY,
-      description: 'รายการอคติทางความคิดหรือรูปแบบความคิดอัตโนมัติที่อาจกำลังทำงานอยู่ 0-3 ข้อ (ไม่ตัดสินว่าผิด)',
+      description: 'รายการอคติทางความคิดที่สังเกตได้จริงจากข้อความ 0-3 ข้อ',
       items: {
         type: Type.OBJECT,
         properties: {
           name_th: {
             type: Type.STRING,
-            description: 'ชื่ออคติทางความคิดภาษาไทยพร้อมวงเล็บอังกฤษ เช่น การคิดแบบขาว-ดำ (All-or-Nothing Thinking)',
+            description: 'ชื่ออคติทางความคิดภาษาไทยพร้อมวงเล็บอังกฤษ',
           },
           clue_from_text: {
             type: Type.STRING,
-            description: 'ส่วนของสถานการณ์หรือความคิดในบันทึกที่ชวนให้สังเกตเห็นรูปแบบนี้',
+            description: 'ส่วนของข้อความที่ชวนให้สังเกตเห็นรูปแบบนี้',
           },
           gentle_reframe_question: {
             type: Type.STRING,
-            description: 'คำถามชวนสำรวจมุมมองอย่างอ่อนโยนและเป็นกลาง 1 ประโยค',
+            description: 'คำถามชวนสำรวจมุมมองอย่างอ่อนโยน 1 ประโยค',
           },
         },
         required: ['name_th', 'clue_from_text', 'gentle_reframe_question'],
@@ -164,30 +172,30 @@ const CBT_RESPONSE_SCHEMA = {
     },
     emotions: {
       type: Type.ARRAY,
-      description: 'รายการอารมณ์ที่สังเกตได้พร้อมระดับความเข้มข้นเบื้องต้น 0-100',
+      description: 'รายการอารมณ์ที่ผู้ใช้ระบุจริงเท่านั้น หากไม่ได้กล่าวถึงอารมณ์ให้คืน []',
       items: {
         type: Type.OBJECT,
         properties: {
-          label: { type: Type.STRING, description: 'ชื่ออารมณ์ภาษาไทยที่เข้าใจง่าย' },
-          suggested_intensity: {
+          label: { type: Type.STRING, description: 'ชื่ออารมณ์ตามที่ผู้ใช้เล่า' },
+          intensity_10: {
             type: Type.INTEGER,
-            description: 'ระดับความเข้มข้นที่คาดคะเนเชิงสมมติฐาน 0-100',
+            description: 'คะแนนเต็ม 10 เฉพาะเมื่อผู้ใช้ระบุคะแนนไว้จริง หากไม่ได้ระบุคะแนนให้คืน -1',
           },
         },
-        required: ['label', 'suggested_intensity'],
+        required: ['label', 'intensity_10'],
       },
     },
     physical_sensations: {
       type: Type.STRING,
-      description: 'อาการทางกายที่ผู้ใช้กล่าวถึง หรือระบุว่ายังไม่ได้กล่าวถึง',
+      description: 'อาการทางกายที่ผู้ใช้กล่าวถึงจริง หากไม่ได้กล่าวถึงให้คืน ""',
     },
     behaviors_or_urges: {
       type: Type.STRING,
-      description: 'พฤติกรรมที่ทำไปหรือแรงกระตุ้นที่อยากทำ',
+      description: 'พฤติกรรมหรือวิธีจัดการที่ผู้ใช้กล่าวถึงจริง หากไม่ได้กล่าวถึงให้คืน ""',
     },
     empathic_reflection: {
       type: Type.STRING,
-      description: 'ข้อความสะท้อนความเข้าใจแบบ Reflective Mirror 2-3 ประโยค ใช้ภาษาเชิงสมมติฐาน',
+      description: 'ข้อความสะท้อนความเข้าใจแบบ Reflective Mirror 2-3 ประโยค',
     },
     broad_emotional_need: {
       type: Type.STRING,
@@ -195,12 +203,37 @@ const CBT_RESPONSE_SCHEMA = {
     },
     gentle_next_step: {
       type: Type.STRING,
-      description: 'ก้าวเล็กๆ ที่อ่อนโยนและทำได้จริงในวันนี้ 1-2 ประโยค',
+      description: 'ก้าวเล็กๆ ที่อ่อนโยน 1-2 ประโยค',
+    },
+    story_theme: {
+      type: Type.OBJECT,
+      description: 'ธีมภาพประกอบตามบริบทของเรื่องราวที่ผู้ใช้เล่า',
+      properties: {
+        scene_key: {
+          type: Type.STRING,
+          description:
+            'เลือกหนึ่งค่า: work_desk | study_books | rainy_window | social_cafe | night_overthink | home_quiet | city_commute | dawn_horizon',
+        },
+        title_th: {
+          type: Type.STRING,
+          description: 'ชื่อธีมภาพสั้นๆ ภาษาไทยที่สะท้อนเรื่องที่เล่า เช่น โต๊ะทำงานใต้แสงโคมไฟยามเย็น',
+        },
+        mood_caption_th: {
+          type: Type.STRING,
+          description: 'คำบรรยายบรรยากาศของภาพ 1 ประโยคที่เข้าใจอารมณ์ของเรื่องราว',
+        },
+        accent_color: {
+          type: Type.STRING,
+          description: 'โค้ดสี HEX โทนสงบ เช่น #3B5BDB หรือ #0F766E',
+        },
+      },
+      required: ['scene_key', 'title_th', 'mood_caption_th', 'accent_color'],
     },
   },
   required: [
     'situation',
     'automatic_thoughts',
+    'thought_belief_percent',
     'cognitive_biases',
     'emotions',
     'physical_sensations',
@@ -208,6 +241,7 @@ const CBT_RESPONSE_SCHEMA = {
     'empathic_reflection',
     'broad_emotional_need',
     'gentle_next_step',
+    'story_theme',
   ],
 };
 
@@ -337,18 +371,73 @@ async function startServer() {
       if (!allowedNeeds.has(parsed.broad_emotional_need)) {
         parsed.broad_emotional_need = 'grounding';
       }
-      if (!Array.isArray(parsed.emotions) || parsed.emotions.length === 0) {
-        parsed.emotions = [{ label: 'หนักใจ', suggested_intensity: 50 }];
-      }
-      parsed.emotions = parsed.emotions
-        .slice(0, 4)
-        .map((e: { label?: string; suggested_intensity?: number }) => ({
-          label: String(e.label || 'ความรู้สึก').slice(0, 40),
-          suggested_intensity: Math.max(
-            0,
-            Math.min(100, Math.round(Number(e.suggested_intensity ?? 50)))
-          ),
-        }));
+
+      const cleanMissingSentinel = (val: unknown): string => {
+        const s = typeof val === 'string' ? val.trim() : '';
+        if (!s || /^ยังไม่ได้(ระบุ|กล่าวถึง)/i.test(s)) return '';
+        return s;
+      };
+
+      parsed.situation = cleanMissingSentinel(parsed.situation);
+      parsed.automatic_thoughts = cleanMissingSentinel(parsed.automatic_thoughts);
+      parsed.physical_sensations = cleanMissingSentinel(parsed.physical_sensations);
+      parsed.behaviors_or_urges = cleanMissingSentinel(parsed.behaviors_or_urges);
+
+      const rawBelief = Number(parsed.thought_belief_percent);
+      parsed.thought_belief_percent =
+        Number.isFinite(rawBelief) && rawBelief >= 0 && rawBelief <= 100
+          ? Math.round(rawBelief)
+          : null;
+
+      // Zero fabrication: keep emotions [] if none were stated; keep intensity_10 null if -1
+      parsed.emotions = Array.isArray(parsed.emotions)
+        ? parsed.emotions
+            .slice(0, 4)
+            .filter((e: { label?: string }) => e && typeof e.label === 'string' && e.label.trim().length > 0)
+            .map((e: { label?: string; intensity_10?: number }) => {
+              const raw10 = Number(e.intensity_10);
+              const valid10 =
+                Number.isFinite(raw10) && raw10 >= 0 && raw10 <= 10
+                  ? Math.round(raw10)
+                  : null;
+              return {
+                label: String(e.label || '').trim().slice(0, 40),
+                intensity_10: valid10,
+                suggested_intensity: valid10 !== null ? valid10 * 10 : 0,
+              };
+            })
+        : [];
+
+      const allowedSceneKeys = new Set([
+        'work_desk',
+        'study_books',
+        'rainy_window',
+        'social_cafe',
+        'night_overthink',
+        'home_quiet',
+        'city_commute',
+        'dawn_horizon',
+      ]);
+      const st = parsed.story_theme;
+      parsed.story_theme = {
+        scene_key:
+          st && typeof st.scene_key === 'string' && allowedSceneKeys.has(st.scene_key)
+            ? st.scene_key
+            : 'rainy_window',
+        title_th:
+          st && typeof st.title_th === 'string' && st.title_th.trim()
+            ? st.title_th.trim().slice(0, 80)
+            : 'ภาพสะท้อนบรรยากาศเรื่องราวของคุณ',
+        mood_caption_th:
+          st && typeof st.mood_caption_th === 'string' && st.mood_caption_th.trim()
+            ? st.mood_caption_th.trim().slice(0, 180)
+            : 'บรรยากาศที่ช่วยถ่ายทอดน้ำหนักของเรื่องราวที่คุณเล่าออกมาอย่างเป็นกลาง',
+        accent_color:
+          st && typeof st.accent_color === 'string' && /^#[0-9a-fA-F]{6}$/.test(st.accent_color.trim())
+            ? st.accent_color.trim()
+            : '#3B5BDB',
+      };
+
       parsed.cognitive_biases = Array.isArray(parsed.cognitive_biases)
         ? parsed.cognitive_biases
             .slice(0, 3)

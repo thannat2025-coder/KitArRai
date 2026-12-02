@@ -6,12 +6,14 @@ import {
   Edit3,
   Eye,
   EyeOff,
+  HelpCircle,
   Plus,
   ShieldCheck,
   Trash2,
 } from 'lucide-react';
 import type { CbtReflectionResult, CognitiveBiasItem } from '../types/cbt';
 import { COGNITIVE_BIAS_PRESETS } from '../lib/cognitiveBiases';
+import { StoryThemeVisual } from './StoryThemeVisual';
 
 interface CbtCycleSvgProps {
   reflection: CbtReflectionResult;
@@ -20,6 +22,8 @@ interface CbtCycleSvgProps {
   autoMaskedCount: number;
   rehydrateEnabled: boolean;
   onToggleRehydrate: (val: boolean) => void;
+  safetyLevel: 0 | 1 | 2 | 3;
+  lowStimulationMode: boolean;
   rightSidebarExtra?: React.ReactNode;
 }
 
@@ -87,16 +91,31 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
   autoMaskedCount,
   rehydrateEnabled,
   onToggleRehydrate,
+  safetyLevel,
+  lowStimulationMode,
   rightSidebarExtra,
 }) => {
   const [selectedNode, setSelectedNode] = useState<CycleNodeKey>('automatic_thoughts');
   const [showLearnMore, setShowLearnMore] = useState(false);
+  const [newEmotionLabel, setNewEmotionLabel] = useState('');
+  const [newEmotionScore10, setNewEmotionScore10] = useState<number>(5);
 
   const biases = reflection.cognitive_biases ?? [];
 
+  const getEmotionScore10 = (em: { intensity_10?: number | null; suggested_intensity: number }) => {
+    if (typeof em.intensity_10 === 'number') return em.intensity_10;
+    if (em.suggested_intensity > 0) return Math.round(em.suggested_intensity / 10);
+    return null;
+  };
+
   const emotionSummary =
     reflection.emotions.length > 0
-      ? reflection.emotions.map((e) => `${e.label} (${e.suggested_intensity}%)`).join(' · ')
+      ? reflection.emotions
+          .map((e) => {
+            const s10 = getEmotionScore10(e);
+            return s10 !== null ? `${e.label} (${s10}/10)` : `${e.label} (ยังไม่ให้คะแนน)`;
+          })
+          .join(' · ')
       : 'ยังไม่ได้ระบุอารมณ์';
 
   const biasSvgPreview =
@@ -106,9 +125,12 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
         : wrapPreview(biases[0].name_th.split('(')[0].trim(), 25)
       : 'ยังไม่พบเด่นชัด (แตะเพื่อเพิ่ม)';
 
-  const handleEmotionIntensity = (index: number, value: number) => {
+  const handleEmotionScore10 = (index: number, score10: number) => {
+    const clamped = Math.max(0, Math.min(10, Math.round(score10)));
     const nextEmotions = reflection.emotions.map((em, idx) =>
-      idx === index ? { ...em, suggested_intensity: value } : em
+      idx === index
+        ? { ...em, intensity_10: clamped, suggested_intensity: clamped * 10 }
+        : em
     );
     onChange({ ...reflection, emotions: nextEmotions });
   };
@@ -118,6 +140,32 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
       idx === index ? { ...em, label } : em
     );
     onChange({ ...reflection, emotions: nextEmotions });
+  };
+
+  const handleAddEmotion = (label: string, score10: number | null) => {
+    const clean = label.trim();
+    if (!clean) return;
+    if (reflection.emotions.some((e) => e.label === clean)) return;
+    const validScore = score10 !== null ? Math.max(0, Math.min(10, Math.round(score10))) : null;
+    onChange({
+      ...reflection,
+      emotions: [
+        ...reflection.emotions,
+        {
+          label: clean,
+          intensity_10: validScore,
+          suggested_intensity: validScore !== null ? validScore * 10 : 0,
+        },
+      ],
+    });
+    setNewEmotionLabel('');
+  };
+
+  const handleRemoveEmotion = (index: number) => {
+    onChange({
+      ...reflection,
+      emotions: reflection.emotions.filter((_, idx) => idx !== index),
+    });
   };
 
   const handleUpdateBias = (index: number, patch: Partial<CognitiveBiasItem>) => {
@@ -143,8 +191,37 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
     onChange({ ...reflection, cognitive_biases: nextBiases });
   };
 
+  // Detect strictly missing 5-part CBT data (zero fabrication: ask user directly)
+  const missingSituation = !reflection.situation.trim();
+  const missingThoughts = !reflection.automatic_thoughts.trim();
+  const missingThoughtBelief =
+    !missingThoughts &&
+    (reflection.thought_belief_percent === null || reflection.thought_belief_percent === undefined);
+  const missingAnyEmotion = reflection.emotions.length === 0;
+  const unratedEmotions = reflection.emotions
+    .map((em, idx) => ({ em, idx, score10: getEmotionScore10(em) }))
+    .filter((item) => item.score10 === null);
+  const missingPhysical = !reflection.physical_sensations.trim();
+  const missingBehavior = !reflection.behaviors_or_urges.trim();
+
+  const hasIncompleteCbt =
+    missingSituation ||
+    missingThoughts ||
+    missingThoughtBelief ||
+    missingAnyEmotion ||
+    unratedEmotions.length > 0 ||
+    missingPhysical ||
+    missingBehavior;
+
   return (
     <div className="space-y-6">
+      {/* Story Theme Visual Illustration based on user's story */}
+      <StoryThemeVisual
+        reflection={reflection}
+        safetyLevel={safetyLevel}
+        lowStimulationMode={lowStimulationMode}
+      />
+
       {/* Reflective Mirror Summary */}
       <div className="rounded-3xl border border-[#DCE4F2] bg-white p-6 sm:p-7 shadow-sm">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -155,10 +232,10 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                 ปิดบังตัวตนอัตโนมัติก่อนวิเคราะห์ {autoMaskedCount} รายการ
               </span>
               <span aria-hidden="true">·</span>
-              <span>คุณปรับแก้หรือข้ามได้ทุกส่วน</span>
+              <span>สกัดเฉพาะสิ่งที่คุณเล่าจริง (ไม่แต่งเติมเพิ่มเอง)</span>
             </div>
             <h2 className="font-play mt-1.5 text-xl font-bold text-[#162033]">
-              KitArRai สะท้อนมุมมองความคิดของคุณ
+              KitArRai เรียบเรียงความคิดจากเรื่องราวของคุณ
             </h2>
           </div>
 
@@ -198,6 +275,226 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
           </div>
         )}
       </div>
+
+      {/* Follow-up Questions when 5-Part CBT information or ratings are incomplete */}
+      {hasIncompleteCbt && (
+        <div className="rounded-3xl border border-[#FDE68A] bg-[#FFFBEB]/85 p-5 sm:p-6 shadow-sm">
+          <div className="flex items-start gap-2.5">
+            <HelpCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#B45309]" />
+            <div>
+              <h3 className="font-play text-base font-bold text-[#162033]">
+                มีข้อมูลบางส่วนใน 5-Part CBT ที่ยังไม่ได้ระบุ — ตอบเพิ่มเติมเพื่อให้บันทึกตรงกับใจที่สุด
+              </h3>
+              <p className="mt-0.5 text-xs text-[#78350F]">
+                ระบบไม่เดาหรือแต่งเติมตัวเลขและอาการแทนคุณ คุณสามารถเติมเฉพาะข้อที่อยากระบุได้เลย
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-4 space-y-4">
+            {missingSituation && (
+              <div className="rounded-2xl border border-[#FDE68A] bg-white p-4">
+                <label className="block text-xs font-semibold text-[#162033]">
+                  1. วันนี้เจอสถานการณ์หรือเหตุการณ์อะไรมาบ้าง?
+                </label>
+                <input
+                  type="text"
+                  placeholder="พิมพ์สถานการณ์สั้นๆ ที่เกิดขึ้น..."
+                  onBlur={(e) => {
+                    if (e.target.value.trim()) {
+                      onChange({ ...reflection, situation: e.target.value.trim() });
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && e.currentTarget.value.trim()) {
+                      onChange({ ...reflection, situation: e.currentTarget.value.trim() });
+                    }
+                  }}
+                  className="mt-2 w-full rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-2 text-sm text-[#162033] focus:border-[#3B5BDB] focus:bg-white focus:outline-none"
+                />
+                <p className="mt-1 text-[11px] text-[#64748B]">พิมพ์แล้วกด Enter หรือแตะพื้นที่ว่างเพื่อบันทึก</p>
+              </div>
+            )}
+
+            {missingThoughts && (
+              <div className="rounded-2xl border border-[#FDE68A] bg-white p-4">
+                <label className="block text-xs font-semibold text-[#162033]">
+                  2. ตอนนั้นมีความคิดหรือเสียงในใจอะไรผุดขึ้นมาบ้าง?
+                </label>
+                <input
+                  type="text"
+                  placeholder="เช่น กลัวว่าจะทำพลาด, คิดว่าตัวเองไม่เก่งพอ..."
+                  onBlur={(e) => {
+                    if (e.target.value.trim()) {
+                      onChange({ ...reflection, automatic_thoughts: e.target.value.trim() });
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && e.currentTarget.value.trim()) {
+                      onChange({ ...reflection, automatic_thoughts: e.currentTarget.value.trim() });
+                    }
+                  }}
+                  className="mt-2 w-full rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-2 text-sm text-[#162033] focus:border-[#3B5BDB] focus:bg-white focus:outline-none"
+                />
+              </div>
+            )}
+
+            {missingThoughtBelief && (
+              <div className="rounded-2xl border border-[#C7D4F4] bg-white p-4">
+                <p className="text-xs font-semibold text-[#162033]">
+                  คุณเชื่อความคิดที่ผุดขึ้นนี้กี่เปอร์เซ็นต์ (เต็ม 100%)?
+                </p>
+                <p className="mt-0.5 text-xs text-[#4A5873]">
+                  &ldquo;{reflection.automatic_thoughts}&rdquo;
+                </p>
+                <div className="mt-2.5 flex flex-wrap gap-2">
+                  {[10, 30, 50, 70, 85, 100].map((pct) => (
+                    <button
+                      key={pct}
+                      type="button"
+                      onClick={() => onChange({ ...reflection, thought_belief_percent: pct })}
+                      className="min-h-[36px] rounded-xl border border-[#C7D4F4] bg-[#EEF4FF] px-3 py-1 text-xs font-semibold text-[#2B4ACB] hover:bg-[#3B5BDB] hover:text-white"
+                    >
+                      {pct}%
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {missingAnyEmotion && (
+              <div className="rounded-2xl border border-[#FDE68A] bg-white p-4">
+                <p className="text-xs font-semibold text-[#162033]">
+                  3. ตอนนั้นคุณรู้สึกอะไร และความรู้สึกนั้นให้กี่คะแนน (เต็ม 10)?
+                </p>
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  {['กังวล', 'เศร้า', 'โกรธ', 'เหนื่อยใจ', 'กดดัน', 'สับสน'].map((label) => (
+                    <button
+                      key={label}
+                      type="button"
+                      onClick={() => handleAddEmotion(label, newEmotionScore10)}
+                      className="rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-1 text-xs font-medium text-[#334155] hover:border-[#D97706] hover:bg-[#FFFBEB]"
+                    >
+                      + {label} ({newEmotionScore10}/10)
+                    </button>
+                  ))}
+                </div>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    value={newEmotionLabel}
+                    onChange={(e) => setNewEmotionLabel(e.target.value)}
+                    placeholder="หรือพิมพ์ความรู้สึกเอง..."
+                    className="min-w-[160px] flex-1 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-1.5 text-xs text-[#162033]"
+                  />
+                  <label className="flex items-center gap-1.5 text-xs text-[#4A5873]">
+                    <span>คะแนน:</span>
+                    <select
+                      value={newEmotionScore10}
+                      onChange={(e) => setNewEmotionScore10(Number(e.target.value))}
+                      className="rounded-lg border border-[#DCE4F2] bg-white px-2 py-1 text-xs font-semibold text-[#162033]"
+                    >
+                      {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
+                        <option key={n} value={n}>
+                          {n}/10
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    disabled={!newEmotionLabel.trim()}
+                    onClick={() => handleAddEmotion(newEmotionLabel, newEmotionScore10)}
+                    className="rounded-xl bg-[#D97706] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#B45309] disabled:opacity-45"
+                  >
+                    เพิ่มความรู้สึก
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {unratedEmotions.map(({ em, idx }) => (
+              <div key={`${em.label}-${idx}`} className="rounded-2xl border border-[#FDE68A] bg-white p-4">
+                <p className="text-xs font-semibold text-[#162033]">
+                  ความรู้สึก &ldquo;{em.label}&rdquo; ตอนนี้ให้กี่คะแนน (เต็ม 10)?
+                </p>
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((score) => (
+                    <button
+                      key={score}
+                      type="button"
+                      onClick={() => handleEmotionScore10(idx, score)}
+                      className="min-h-[34px] min-w-[36px] rounded-lg border border-[#FDE68A] bg-[#FFFBEB] px-2 text-xs font-semibold text-[#92400E] hover:bg-[#D97706] hover:text-white"
+                    >
+                      {score}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+
+            {missingPhysical && (
+              <div className="rounded-2xl border border-[#CBE7DF] bg-white p-4">
+                <p className="text-xs font-semibold text-[#162033]">
+                  4. ตอนนั้นร่างกายมีอาการอะไรบ้างไหม (เช่น ใจเต้นเร็ว ตึงบ่า แน่นหน้าอก)?
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <input
+                    type="text"
+                    placeholder="พิมพ์อาการทางกายที่รู้สึก..."
+                    onBlur={(e) => {
+                      if (e.target.value.trim()) {
+                        onChange({ ...reflection, physical_sensations: e.target.value.trim() });
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && e.currentTarget.value.trim()) {
+                        onChange({
+                          ...reflection,
+                          physical_sensations: e.currentTarget.value.trim(),
+                        });
+                      }
+                    }}
+                    className="min-w-[200px] flex-1 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-2 text-xs text-[#162033]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onChange({ ...reflection, physical_sensations: 'ไม่มีอาการทางกายชัดเจน' })
+                    }
+                    className="rounded-xl border border-[#CBE7DF] bg-[#F2FBF8] px-3 py-1.5 text-xs font-medium text-[#0F766E] hover:bg-[#D1FAE5]"
+                  >
+                    ไม่มีอาการทางกายชัดเจน
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {missingBehavior && (
+              <div className="rounded-2xl border border-[#DDD6FE] bg-white p-4">
+                <p className="text-xs font-semibold text-[#162033]">
+                  5. ตอนนั้นคุณทำอะไรลงไป หรือจัดการความคิดและอารมณ์นั้นยังไงบ้าง?
+                </p>
+                <input
+                  type="text"
+                  placeholder="เช่น นั่งเงียบๆ, โทรหาเพื่อน, เลี่ยงการคุย..."
+                  onBlur={(e) => {
+                    if (e.target.value.trim()) {
+                      onChange({ ...reflection, behaviors_or_urges: e.target.value.trim() });
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && e.currentTarget.value.trim()) {
+                      onChange({ ...reflection, behaviors_or_urges: e.currentTarget.value.trim() });
+                    }
+                  }}
+                  className="mt-2 w-full rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-2 text-xs text-[#162033]"
+                />
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Color-Coded Semantic SVG Cycle Diagram (with Cognitive Biases Lens) + Direct Inline Editor */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
@@ -311,7 +608,10 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                   {wrapPreview(reflection.automatic_thoughts, 28)}
                 </text>
                 <text x="155" y="224" textAnchor="middle" fontSize="11" fill="#4338CA">
-                  (แตะเพื่อปรับคำให้ตรงใจ)
+                  {reflection.thought_belief_percent !== null &&
+                  reflection.thought_belief_percent !== undefined
+                    ? `เชื่อความคิดนี้ ${reflection.thought_belief_percent}%`
+                    : '(ยังไม่ระบุ % ความเชื่อ · แตะเพื่อเพิ่ม)'}
                 </text>
               </g>
 
@@ -352,13 +652,13 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                   strokeWidth={selectedNode === 'emotions' ? '2.5' : '1.4'}
                 />
                 <text x="565" y="174" textAnchor="middle" fontSize="13" fontWeight="700" fill="#B45309">
-                  3. อารมณ์และความเข้มข้น
+                  3. อารมณ์และคะแนน (เต็ม 10)
                 </text>
                 <text x="565" y="201" textAnchor="middle" fontSize="13" fill="#162033">
                   {wrapPreview(emotionSummary, 28)}
                 </text>
                 <text x="565" y="224" textAnchor="middle" fontSize="11" fill="#B45309">
-                  (แตะเพื่อเลื่อนปรับระดับ 0–100)
+                  (แตะเพื่อปรับคะแนน 0–10)
                 </text>
               </g>
 
@@ -502,33 +802,77 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
             {selectedNode === 'emotions' ? (
               <div className="space-y-4">
                 <p className="text-xs text-[#4A5873]">
-                  ตัวเลขเริ่มต้นเป็นเพียงข้อเสนอเบื้องต้น คุณเลื่อนปรับให้ตรงกับความรู้สึกจริงได้เลย
+                  ระบุความรู้สึกที่มีจริงและให้คะแนน 0–10 (เต็ม 10) ได้ตามความรู้สึกของคุณ
                 </p>
-                {reflection.emotions.map((em, idx) => (
-                  <div key={idx} className="rounded-2xl border border-[#FDE68A] bg-[#FFFBEB]/60 p-3.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <input
-                        type="text"
-                        value={em.label}
-                        onChange={(e) => handleEmotionLabel(idx, e.target.value)}
-                        aria-label={`ชื่ออารมณ์ที่ ${idx + 1}`}
-                        className="w-40 rounded-lg border border-[#DCE4F2] bg-white px-2.5 py-1 text-sm font-medium text-[#162033]"
-                      />
-                      <span className="font-mono text-sm font-semibold text-[#B45309] tabular-nums">
-                        {em.suggested_intensity}%
-                      </span>
-                    </div>
-                    <input
-                      type="range"
-                      min={0}
-                      max={100}
-                      value={em.suggested_intensity}
-                      onChange={(e) => handleEmotionIntensity(idx, Number(e.target.value))}
-                      aria-label={`ระดับความเข้มข้นของ ${em.label}`}
-                      className="mt-2.5 w-full accent-[#D97706]"
-                    />
-                  </div>
-                ))}
+                {reflection.emotions.length === 0 ? (
+                  <p className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-3 text-xs text-[#92400E]">
+                    ยังไม่ได้ระบุอารมณ์ในบันทึกนี้ คุณสามารถเพิ่มความรู้สึกด้านล่างได้เลย
+                  </p>
+                ) : (
+                  reflection.emotions.map((em, idx) => {
+                    const score10 = getEmotionScore10(em);
+                    return (
+                      <div key={idx} className="rounded-2xl border border-[#FDE68A] bg-[#FFFBEB]/60 p-3.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <input
+                            type="text"
+                            value={em.label}
+                            onChange={(e) => handleEmotionLabel(idx, e.target.value)}
+                            aria-label={`ชื่ออารมณ์ที่ ${idx + 1}`}
+                            className="w-40 rounded-lg border border-[#DCE4F2] bg-white px-2.5 py-1 text-sm font-medium text-[#162033]"
+                          />
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-sm font-semibold text-[#B45309] tabular-nums">
+                              {score10 !== null ? `${score10}/10` : 'ยังไม่ให้คะแนน'}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveEmotion(idx)}
+                              aria-label="ลบความรู้สึกนี้"
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#FECACA] bg-white text-[#B91C1C] hover:bg-[#FEF2F2]"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={10}
+                          step={1}
+                          value={score10 ?? 5}
+                          onChange={(e) => handleEmotionScore10(idx, Number(e.target.value))}
+                          aria-label={`ระดับความเข้มข้นของ ${em.label} (เต็ม 10)`}
+                          className="mt-2.5 w-full accent-[#D97706]"
+                        />
+                        <div className="mt-1 flex justify-between text-[10px] text-[#78350F]">
+                          <span>0 (ไม่รู้สึก)</span>
+                          <span>5 (ปานกลาง)</span>
+                          <span>10 (มากที่สุด)</span>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <input
+                    type="text"
+                    value={newEmotionLabel}
+                    onChange={(e) => setNewEmotionLabel(e.target.value)}
+                    placeholder="เพิ่มความรู้สึก (เช่น กังวล, เศร้า)..."
+                    className="flex-1 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-1.5 text-xs text-[#162033]"
+                  />
+                  <button
+                    type="button"
+                    disabled={!newEmotionLabel.trim()}
+                    onClick={() => handleAddEmotion(newEmotionLabel, newEmotionScore10)}
+                    className="inline-flex items-center gap-1 rounded-xl bg-[#D97706] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#B45309] disabled:opacity-45"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    เพิ่ม
+                  </button>
+                </div>
               </div>
             ) : selectedNode === 'cognitive_biases' ? (
               <div className="space-y-4">
@@ -599,24 +943,58 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                 </div>
               </div>
             ) : (
-              <div>
-                <label className="block text-sm font-semibold text-[#162033]">
-                  {NODE_META.find((n) => n.key === selectedNode)?.title}
-                </label>
-                <p className="mt-0.5 text-xs text-[#4A5873]">
-                  {NODE_META.find((n) => n.key === selectedNode)?.subtitle}
-                </p>
-                <textarea
-                  rows={5}
-                  value={reflection[selectedNode]}
-                  onChange={(e) =>
-                    onChange({
-                      ...reflection,
-                      [selectedNode]: e.target.value,
-                    })
-                  }
-                  className="mt-2.5 w-full rounded-2xl border border-[#CBD5E1] bg-[#F8FAFD] p-3.5 text-sm leading-relaxed text-[#162033] focus:border-[#3B5BDB] focus:bg-white focus:outline-none"
-                />
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-sm font-semibold text-[#162033]">
+                    {NODE_META.find((n) => n.key === selectedNode)?.title}
+                  </label>
+                  <p className="mt-0.5 text-xs text-[#4A5873]">
+                    {NODE_META.find((n) => n.key === selectedNode)?.subtitle}
+                  </p>
+                  <textarea
+                    rows={4}
+                    value={reflection[selectedNode]}
+                    placeholder="ยังไม่ได้ระบุในบันทึก (พิมพ์เพิ่มเติมตรงนี้ได้)"
+                    onChange={(e) =>
+                      onChange({
+                        ...reflection,
+                        [selectedNode]: e.target.value,
+                      })
+                    }
+                    className="mt-2.5 w-full rounded-2xl border border-[#CBD5E1] bg-[#F8FAFD] p-3.5 text-sm leading-relaxed text-[#162033] focus:border-[#3B5BDB] focus:bg-white focus:outline-none"
+                  />
+                </div>
+
+                {selectedNode === 'automatic_thoughts' && (
+                  <div className="rounded-2xl border border-[#C7D4F4] bg-[#EEF4FF]/60 p-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-[#162033]">
+                        เชื่อความคิดนี้กี่เปอร์เซ็นต์ (เต็ม 100%)
+                      </span>
+                      <span className="font-mono text-xs font-bold text-[#3B5BDB] tabular-nums">
+                        {reflection.thought_belief_percent !== null &&
+                        reflection.thought_belief_percent !== undefined
+                          ? `${reflection.thought_belief_percent}%`
+                          : 'ยังไม่ระบุ'}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={5}
+                      value={reflection.thought_belief_percent ?? 50}
+                      onChange={(e) =>
+                        onChange({
+                          ...reflection,
+                          thought_belief_percent: Number(e.target.value),
+                        })
+                      }
+                      aria-label="ระดับความเชื่อในความคิด (0-100%)"
+                      className="mt-2 w-full accent-[#3B5BDB]"
+                    />
+                  </div>
+                )}
               </div>
             )}
           </div>

@@ -78,9 +78,27 @@ export type BroadEmotionalNeed =
   | 'release_calm'
   | 'hope_space';
 
+export type StorySceneKey =
+  | 'work_desk'
+  | 'study_books'
+  | 'rainy_window'
+  | 'social_cafe'
+  | 'night_overthink'
+  | 'home_quiet'
+  | 'city_commute'
+  | 'dawn_horizon';
+
+export interface StoryThemeVisual {
+  scene_key: StorySceneKey;
+  title_th: string;
+  mood_caption_th: string;
+  accent_color: string;
+}
+
 export interface CbtEmotion {
   label: string;
-  suggested_intensity: number; // 0-100
+  suggested_intensity: number; // 0-100 (legacy / derived from intensity_10 * 10)
+  intensity_10?: number | null; // 0-10 explicit user/story score; null if not specified
 }
 
 export interface CognitiveBiasItem {
@@ -92,6 +110,7 @@ export interface CognitiveBiasItem {
 export interface CbtReflectionResult {
   situation: string;
   automatic_thoughts: string;
+  thought_belief_percent?: number | null; // 0-100 explicit belief percentage; null if not specified
   cognitive_biases?: CognitiveBiasItem[];
   emotions: CbtEmotion[];
   physical_sensations: string;
@@ -99,6 +118,7 @@ export interface CbtReflectionResult {
   empathic_reflection: string;
   broad_emotional_need: BroadEmotionalNeed;
   gentle_next_step: string;
+  story_theme?: StoryThemeVisual;
   limitedMode?: boolean;
 }
 

@@ -33,6 +33,7 @@ import { evaluateLlmOutputSafety, runSafetyGateWithTimeout } from './lib/safetyG
 import { OnboardingConsent } from './components/OnboardingConsent';
 import { VoiceTextInput } from './components/VoiceTextInput';
 import { CbtCycleSvg } from './components/CbtCycleSvg';
+import { inferStoryThemeFromText } from './components/StoryThemeVisual';
 import {
   SafePlaceGachaSidebarCard,
   SafePlaceLargeModal,
@@ -195,22 +196,55 @@ export default function App() {
     setStats(nextStats);
   };
 
-  const handleUseLocalOnlyTemplate = () => {
+  const handleUseLocalOnlyTemplate = (overrideText?: string) => {
+    const effectiveRaw = typeof overrideText === 'string' ? overrideText : rawText;
+    const effectiveDeid =
+      typeof overrideText === 'string'
+        ? deidentifyThaiText(effectiveRaw, { enableSecondPass: true })
+        : deidResult;
+
     const limited = (inputSafety?.level ?? 0) >= 2 || Boolean(consent?.lowStimulationMode);
+    const anonText = effectiveDeid.anonymizedText.trim();
+
+    let parsedSituation = anonText;
+    let parsedThoughts = '';
+    let parsedBehaviors = '';
+
+    const hasGuidedMarkers =
+      anonText.includes('วันนี้เจอเหตุการณ์:') ||
+      anonText.includes('ความรู้สึกและความคิด:') ||
+      anonText.includes('การจัดการความคิดและอารมณ์ที่ทำไปแล้ว:');
+
+    if (hasGuidedMarkers) {
+      const sitMatch = anonText.match(
+        /วันนี้เจอเหตุการณ์:\s*([\s\S]*?)(?=\n(?:ความรู้สึกและความคิด:|การจัดการความคิดและอารมณ์ที่ทำไปแล้ว:)|$)/
+      );
+      const feelMatch = anonText.match(
+        /ความรู้สึกและความคิด:\s*([\s\S]*?)(?=\nการจัดการความคิดและอารมณ์ที่ทำไปแล้ว:|$)/
+      );
+      const copeMatch = anonText.match(/การจัดการความคิดและอารมณ์ที่ทำไปแล้ว:\s*([\s\S]*)$/);
+
+      parsedSituation = sitMatch?.[1]?.trim() ?? '';
+      parsedThoughts = feelMatch?.[1]?.trim() ?? '';
+      parsedBehaviors = copeMatch?.[1]?.trim() ?? '';
+    }
+
     const localTemplate: CbtReflectionResult = {
-      situation: deidResult.anonymizedText.trim(),
-      automatic_thoughts: 'ยังไม่ได้ระบุชัดเจน (คุณสามารถพิมพ์ความคิดที่ผุดขึ้นในช่องนี้ได้)',
-      cognitive_biases: limited ? [] : detectLocalCognitiveBiases(rawText),
-      emotions: [{ label: 'หนักใจ / กังวล', suggested_intensity: 55 }],
-      physical_sensations: 'ยังไม่ได้ระบุชัดเจน (เช่น ตึงไหล่ ใจเต้นเร็ว อึดอัดท้อง)',
-      behaviors_or_urges: 'ยังไม่ได้ระบุชัดเจน (เช่น อยากเงียบ อยากถอยห่าง)',
+      situation: parsedSituation,
+      automatic_thoughts: parsedThoughts,
+      thought_belief_percent: null,
+      cognitive_biases: limited ? [] : detectLocalCognitiveBiases(effectiveRaw),
+      emotions: [],
+      physical_sensations: '',
+      behaviors_or_urges: parsedBehaviors,
       empathic_reflection: limited
-        ? 'ขอบคุณที่อนุญาตให้ตัวเองได้หยุดพักและเขียนความรู้สึกออกมา ตอนนี้คุณกำลังอยู่บนเครื่องของคุณเองแบบส่วนตัวทั้งหมด'
-        : 'ฟังดูเหมือนเรื่องที่เกิดขึ้นส่งผลต่อความรู้สึกของคุณพอสมควร คุณสามารถค่อยๆ เติมหรือปรับคำในแต่ละส่วนของแผนภาพด้านล่างให้ตรงกับใจได้ตามสบาย',
+        ? 'ขอบคุณที่อนุญาตให้ตัวเองได้หยุดพักและเขียนเรื่องราวนี้ออกมา ตอนนี้คุณกำลังอยู่บนเครื่องของคุณเองแบบส่วนตัวทั้งหมด'
+        : 'เรานำเฉพาะสิ่งที่คุณเล่ามาจัดวางตามโครงสร้าง 5-Part CBT ให้ก่อนโดยไม่แต่งเติมข้อมูลใดๆ เพิ่มเติม คุณสามารถตอบคำถามสั้นๆ ด้านล่างเพื่อเติมคะแนนความรู้สึก (/10) ความเชื่อในความคิด (%) หรือส่วนที่ยังว่างให้ครบถ้วนได้ทันที',
       broad_emotional_need: 'grounding',
       gentle_next_step: limited
         ? 'ลองวางโทรศัพท์ลงสักครู่ ดื่มน้ำอุ่น หรืออยู่ใกล้คนที่คุณสบายใจ หากอยากมีคนรับฟังโทร 1323 ได้เสมอ'
-        : 'ลองเลือก 1 จุดเล็กๆ ในวันนี้ที่พอช่วยให้ร่างกายได้ผ่อนคลายลงสักนิด',
+        : 'ลองเลือก 1 จุดเล็กๆ ที่ยังว่างหรือยังไม่ได้ให้คะแนน แล้วค่อยๆ เติมตามจริงเพื่อดูภาพรวมใจตัวเองได้ชัดขึ้น',
+      story_theme: inferStoryThemeFromText(anonText),
       limitedMode: limited,
     };
 
@@ -227,9 +261,15 @@ export default function App() {
   };
 
   // Direct submission: Auto Safety Gate + Auto On-Device De-id -> Cloud CBT (no verify stop)
-  const handleAutoReflectSubmit = async () => {
+  const handleAutoReflectSubmit = async (overrideText?: string) => {
     setApiError(null);
-    const latestSafety = await runSafetyGateWithTimeout(rawText, 'input_raw');
+    const effectiveRaw = typeof overrideText === 'string' ? overrideText : rawText;
+    const effectiveDeid =
+      typeof overrideText === 'string'
+        ? deidentifyThaiText(effectiveRaw, { enableSecondPass: true })
+        : deidResult;
+
+    const latestSafety = await runSafetyGateWithTimeout(effectiveRaw, 'input_raw');
     setInputSafety(latestSafety);
 
     if (latestSafety.triggerCircuitBreaker) {
@@ -246,7 +286,7 @@ export default function App() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          anonymizedText: deidResult.anonymizedText,
+          anonymizedText: effectiveDeid.anonymizedText,
           mode,
         }),
       });
@@ -552,6 +592,8 @@ export default function App() {
                       autoMaskedCount={deidResult.piiCount}
                       rehydrateEnabled={rehydrateEnabled}
                       onToggleRehydrate={setRehydrateEnabled}
+                      safetyLevel={effectiveSafetyLevel}
+                      lowStimulationMode={consent.lowStimulationMode}
                       rightSidebarExtra={
                         <SafePlaceGachaSidebarCard
                           controller={safePlaceController}

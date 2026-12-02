@@ -33,7 +33,12 @@ import { evaluateLlmOutputSafety, runSafetyGateWithTimeout } from './lib/safetyG
 import { OnboardingConsent } from './components/OnboardingConsent';
 import { VoiceTextInput } from './components/VoiceTextInput';
 import { CbtCycleSvg } from './components/CbtCycleSvg';
-import { SafePlaceSection } from './components/SafePlaceSection';
+import {
+  SafePlaceGachaSidebarCard,
+  SafePlaceLargeModal,
+  SafePlaceSection,
+  useSafePlaceController,
+} from './components/SafePlaceSection';
 import { CrisisUi } from './components/CrisisUi';
 import {
   LocalHistoryAndExport,
@@ -361,6 +366,23 @@ export default function App() {
     handleResetSession();
   };
 
+  const effectiveSafetyLevel = Math.max(
+    inputSafety?.level ?? 0,
+    outputSafetyAlert?.level ?? 0
+  ) as 0 | 1 | 2 | 3;
+
+  const handleSelectSafePlaceNeed = useCallback((need: BroadEmotionalNeed) => {
+    setEditedCbtResult((prev) => (prev ? { ...prev, broad_emotional_need: need } : prev));
+  }, []);
+
+  const safePlaceController = useSafePlaceController({
+    need: displayedCbt?.broad_emotional_need ?? 'grounding',
+    reflection: displayedCbt,
+    onSelectNeed: handleSelectSafePlaceNeed,
+    safetyLevel: effectiveSafetyLevel,
+    lowStimulationMode: Boolean(consent?.lowStimulationMode),
+  });
+
   if (!consent) {
     return (
       <div className="min-h-screen bg-[#F4F7FB]">
@@ -385,11 +407,6 @@ export default function App() {
       </div>
     );
   }
-
-  const effectiveSafetyLevel = Math.max(
-    inputSafety?.level ?? 0,
-    outputSafetyAlert?.level ?? 0
-  ) as 0 | 1 | 2 | 3;
 
   return (
     <div className="min-h-screen bg-[#F4F7FB] pb-24 md:pb-12">
@@ -535,20 +552,22 @@ export default function App() {
                       autoMaskedCount={deidResult.piiCount}
                       rehydrateEnabled={rehydrateEnabled}
                       onToggleRehydrate={setRehydrateEnabled}
+                      rightSidebarExtra={
+                        <SafePlaceGachaSidebarCard
+                          controller={safePlaceController}
+                          skipped={safePlaceSkipped}
+                          onSkip={() => setSafePlaceSkipped(true)}
+                          onRestore={() => setSafePlaceSkipped(false)}
+                        />
+                      }
                     />
 
                     <SafePlaceSection
-                      need={displayedCbt.broad_emotional_need}
-                      reflection={displayedCbt}
-                      onSelectNeed={(need: BroadEmotionalNeed) =>
-                        setEditedCbtResult({ ...editedCbtResult, broad_emotional_need: need })
-                      }
-                      safetyLevel={effectiveSafetyLevel}
-                      lowStimulationMode={consent.lowStimulationMode}
+                      controller={safePlaceController}
                       skipped={safePlaceSkipped}
-                      onSkip={() => setSafePlaceSkipped(true)}
-                      onRestore={() => setSafePlaceSkipped(false)}
                     />
+
+                    <SafePlaceLargeModal controller={safePlaceController} />
 
                     {/* Step 6: Resonance Feedback + Local Save + Export */}
                     <section className="no-print rounded-3xl border border-[#DCE4F2] bg-white p-6 shadow-sm">

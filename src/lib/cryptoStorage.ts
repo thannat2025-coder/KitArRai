@@ -194,6 +194,7 @@ export async function wipeAllLocalData(): Promise<void> {
   localStorage.removeItem(HISTORY_STORAGE_KEY);
   localStorage.removeItem(CONSENT_STORAGE_KEY);
   localStorage.removeItem(STATS_STORAGE_KEY);
+  localStorage.removeItem('kitarrai_seen_safe_cards_v1');
   clearModerateTrend();
 
   await new Promise<void>((resolve) => {

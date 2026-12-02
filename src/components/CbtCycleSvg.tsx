@@ -20,6 +20,7 @@ interface CbtCycleSvgProps {
   autoMaskedCount: number;
   rehydrateEnabled: boolean;
   onToggleRehydrate: (val: boolean) => void;
+  rightSidebarExtra?: React.ReactNode;
 }
 
 type CycleNodeKey =
@@ -86,6 +87,7 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
   autoMaskedCount,
   rehydrateEnabled,
   onToggleRehydrate,
+  rightSidebarExtra,
 }) => {
   const [selectedNode, setSelectedNode] = useState<CycleNodeKey>('automatic_thoughts');
   const [showLearnMore, setShowLearnMore] = useState(false);
@@ -469,14 +471,15 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
           </div>
         </div>
 
-        {/* User Agency Direct Editor Panel */}
-        <div className="rounded-3xl border border-[#DCE4F2] bg-white p-5 sm:p-6 shadow-sm lg:col-span-5">
-          <div className="flex items-center gap-2">
-            <Edit3 className="h-4 w-4 text-[#3B5BDB]" />
-            <h3 className="font-play text-base font-bold text-[#162033]">
-              ปรับแก้ข้อความ อคติทางความคิด และระดับอารมณ์
-            </h3>
-          </div>
+        {/* Right Column: User Agency Direct Editor Panel + Optional Right-Bottom Slot */}
+        <div className="space-y-6 lg:col-span-5">
+          <div className="rounded-3xl border border-[#DCE4F2] bg-white p-5 sm:p-6 shadow-sm">
+            <div className="flex items-center gap-2">
+              <Edit3 className="h-4 w-4 text-[#3B5BDB]" />
+              <h3 className="font-play text-base font-bold text-[#162033]">
+                ปรับแก้ข้อความ อคติทางความคิด และระดับอารมณ์
+              </h3>
+            </div>
 
           <div className="mt-3 flex flex-wrap gap-1.5">
             {NODE_META.map((node) => (
@@ -617,6 +620,8 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
               </div>
             )}
           </div>
+          </div>
+          {rightSidebarExtra}
         </div>
       </div>
     </div>

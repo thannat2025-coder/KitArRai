@@ -628,47 +628,159 @@ const ENCOURAGEMENT_BY_THEME: Record<
   ],
 };
 
+const SEEN_SAFE_CARDS_STORAGE_KEY = 'kitarrai_seen_safe_cards_v1';
+
+export interface SeenSafeCardState {
+  seenCardIndexes: number[];
+  lastCardIndex: number | null;
+  lastSceneId: string | null;
+}
+
+export function cryptoRandomInt(maxExclusive: number): number {
+  if (maxExclusive <= 1) return 0;
+  try {
+    if (typeof window !== 'undefined' && window.crypto?.getRandomValues) {
+      const limit = Math.floor(0xffffffff / maxExclusive) * maxExclusive;
+      const buf = new Uint32Array(1);
+      let rand = 0;
+      do {
+        window.crypto.getRandomValues(buf);
+        rand = buf[0];
+      } while (rand >= limit);
+      return rand % maxExclusive;
+    }
+  } catch {
+    // Fallback to Math.random below
+  }
+  return Math.floor(Math.random() * maxExclusive);
+}
+
+export function loadSeenSafeCardState(): SeenSafeCardState {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) {
+      return { seenCardIndexes: [], lastCardIndex: null, lastSceneId: null };
+    }
+    const raw = window.localStorage.getItem(SEEN_SAFE_CARDS_STORAGE_KEY);
+    if (!raw) {
+      return { seenCardIndexes: [], lastCardIndex: null, lastSceneId: null };
+    }
+    const parsed = JSON.parse(raw) as Partial<SeenSafeCardState>;
+    return {
+      seenCardIndexes: Array.isArray(parsed.seenCardIndexes)
+        ? parsed.seenCardIndexes.filter((n): n is number => typeof n === 'number')
+        : [],
+      lastCardIndex: typeof parsed.lastCardIndex === 'number' ? parsed.lastCardIndex : null,
+      lastSceneId: typeof parsed.lastSceneId === 'string' ? parsed.lastSceneId : null,
+    };
+  } catch {
+    return { seenCardIndexes: [], lastCardIndex: null, lastSceneId: null };
+  }
+}
+
+export function saveSeenSafeCardState(state: SeenSafeCardState): void {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(SEEN_SAFE_CARDS_STORAGE_KEY, JSON.stringify(state));
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function clearSeenSafeCardState(): void {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.removeItem(SEEN_SAFE_CARDS_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore
+  }
+}
+
 export function createSafePlaceGachaDraw(
-  preferredNeed: BroadEmotionalNeed,
+  _preferredNeed: BroadEmotionalNeed,
   reflection?: CbtReflectionResult | null,
   previousDraw?: SafePlaceGachaDraw | null,
   forceNeed?: BroadEmotionalNeed,
-  seenCardIndexes: number[] = []
+  seenCardIndexes?: number[]
 ): SafePlaceGachaDraw {
-  const seenSet = new Set(seenCardIndexes);
+  const persisted = loadSeenSafeCardState();
+  const effectiveSeen =
+    seenCardIndexes && seenCardIndexes.length > 0
+      ? seenCardIndexes
+      : persisted.seenCardIndexes;
+  const lastCardIdx = previousDraw?.card.cardIndex ?? persisted.lastCardIndex;
+  const lastSceneId = previousDraw?.card.scene.sceneId ?? persisted.lastSceneId;
+
+  const seenSet = new Set(effectiveSeen);
   let availableCards = SAFE_PLACE_CARDS.filter(
-    (c) => !seenSet.has(c.cardIndex) && c.cardIndex !== previousDraw?.card.cardIndex
+    (c) =>
+      !seenSet.has(c.cardIndex) &&
+      c.cardIndex !== lastCardIdx &&
+      c.scene.sceneId !== lastSceneId
   );
 
   if (forceNeed) {
-    const needFiltered = availableCards.filter((c) => c.need === forceNeed);
-    availableCards =
-      needFiltered.length > 0
-        ? needFiltered
-        : SAFE_PLACE_CARDS.filter(
-            (c) => c.need === forceNeed && c.cardIndex !== previousDraw?.card.cardIndex
-          );
-  } else if (availableCards.length === 0) {
-    // Full 100-card deck completed -> reset cleanly excluding immediate previous
-    availableCards = SAFE_PLACE_CARDS.filter(
-      (c) => c.cardIndex !== previousDraw?.card.cardIndex
-    );
+    const needFresh = availableCards.filter((c) => c.need === forceNeed);
+    if (needFresh.length > 0) {
+      availableCards = needFresh;
+    } else {
+      const needNonLast = SAFE_PLACE_CARDS.filter(
+        (c) =>
+          c.need === forceNeed &&
+          c.cardIndex !== lastCardIdx &&
+          c.scene.sceneId !== lastSceneId
+      );
+      availableCards =
+        needNonLast.length > 0
+          ? needNonLast
+          : SAFE_PLACE_CARDS.filter(
+              (c) => c.need === forceNeed && c.cardIndex !== lastCardIdx
+            );
+    }
   } else {
-    // Mild bias toward scenes matching user's emotional need while keeping variety across all 100 cards
-    const matching = availableCards.filter((c) => c.need === preferredNeed);
-    if (matching.length > 0 && Math.random() < 0.45) {
-      availableCards = matching;
+    // If all scenes were seen in remaining unseen cards, allow same scene with unseen cardIndex (still excluding lastCardIdx)
+    if (availableCards.length === 0) {
+      availableCards = SAFE_PLACE_CARDS.filter(
+        (c) => !seenSet.has(c.cardIndex) && c.cardIndex !== lastCardIdx
+      );
+    }
+    // Full 100-card cycle exhausted -> reset cycle while still avoiding the previous scene & card
+    if (availableCards.length === 0) {
+      availableCards = SAFE_PLACE_CARDS.filter(
+        (c) => c.cardIndex !== lastCardIdx && c.scene.sceneId !== lastSceneId
+      );
     }
   }
 
+  // Uniform random selection via cryptoRandomInt across distinct scenes first so visuals always vary
+  const distinctSceneIds = Array.from(new Set(availableCards.map((c) => c.scene.sceneId)));
+  const chosenSceneId = distinctSceneIds[cryptoRandomInt(distinctSceneIds.length)];
+  const sceneCards = availableCards.filter((c) => c.scene.sceneId === chosenSceneId);
+  const poolToPick = sceneCards.length > 0 ? sceneCards : availableCards;
   const chosenCard =
-    availableCards[Math.floor(Math.random() * availableCards.length)] ?? SAFE_PLACE_CARDS[0];
+    poolToPick[cryptoRandomInt(poolToPick.length)] ??
+    SAFE_PLACE_CARDS[cryptoRandomInt(SAFE_PLACE_CARDS.length)];
+
+  // Persist non-PII card history immediately so refreshes or returning sessions never repeat the same start image
+  const nextSeen =
+    effectiveSeen.length >= SAFE_PLACE_CARDS.length - 1
+      ? [chosenCard.cardIndex]
+      : effectiveSeen.includes(chosenCard.cardIndex)
+        ? effectiveSeen
+        : [...effectiveSeen, chosenCard.cardIndex];
+
+  saveSeenSafeCardState({
+    seenCardIndexes: nextSeen,
+    lastCardIndex: chosenCard.cardIndex,
+    lastSceneId: chosenCard.scene.sceneId,
+  });
 
   const practiceCandidates = GROUNDING_PRACTICES_POOL.filter(
     (g) => g.id !== previousDraw?.grounding.id
   );
   const grounding =
-    practiceCandidates[Math.floor(Math.random() * practiceCandidates.length)] ??
+    practiceCandidates[cryptoRandomInt(practiceCandidates.length)] ??
     GROUNDING_PRACTICES_POOL[0];
 
   const theme = detectThoughtTheme(reflection);
@@ -679,10 +791,10 @@ export function createSafePlaceGachaDraw(
     (t) => t.title !== previousDraw?.encouragementTitleTh
   );
   const chosenTemplate =
-    templateCandidates[Math.floor(Math.random() * templateCandidates.length)] ?? templates[0];
+    templateCandidates[cryptoRandomInt(templateCandidates.length)] ?? templates[0];
 
   return {
-    drawId: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    drawId: `${Date.now()}-${cryptoRandomInt(100000)}`,
     card: chosenCard,
     item: buildSafePlaceItemFromCard(chosenCard),
     grounding,

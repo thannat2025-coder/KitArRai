@@ -1,19 +1,53 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Brain,
+  Check,
   ChevronDown,
   ChevronUp,
   Edit3,
   Eye,
   EyeOff,
   HelpCircle,
+  Mic,
   Plus,
   ShieldCheck,
+  Square,
   Trash2,
 } from 'lucide-react';
 import type { CbtReflectionResult, CognitiveBiasItem } from '../types/cbt';
 import { COGNITIVE_BIAS_PRESETS } from '../lib/cognitiveBiases';
 import { StoryThemeVisual } from './StoryThemeVisual';
+
+interface SpeechRecognitionEventLike {
+  resultIndex: number;
+  results: {
+    length: number;
+    [index: number]: {
+      isFinal: boolean;
+      [altIndex: number]: {
+        transcript: string;
+      };
+    };
+  };
+}
+
+interface SpeechRecognitionLike {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((ev: SpeechRecognitionEventLike) => void) | null;
+  onerror: ((ev: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
+type MissingVoiceField =
+  | 'situation'
+  | 'automatic_thoughts'
+  | 'physical_sensations'
+  | 'behaviors_or_urges'
+  | 'newEmotionLabel';
 
 interface CbtCycleSvgProps {
   reflection: CbtReflectionResult;
@@ -99,6 +133,137 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
   const [showLearnMore, setShowLearnMore] = useState(false);
   const [newEmotionLabel, setNewEmotionLabel] = useState('');
   const [newEmotionScore10, setNewEmotionScore10] = useState<number>(5);
+
+  // Ask-first opt-in for incomplete 5-Part CBT fields + text/voice drafts
+  const [wantsToAddMissing, setWantsToAddMissing] = useState<'ask' | 'yes' | 'no'>('ask');
+  const [draftSituation, setDraftSituation] = useState('');
+  const [draftThoughts, setDraftThoughts] = useState('');
+  const [draftPhysical, setDraftPhysical] = useState('');
+  const [draftBehaviors, setDraftBehaviors] = useState('');
+  const [listeningField, setListeningField] = useState<MissingVoiceField | null>(null);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+
+  useEffect(() => {
+    setWantsToAddMissing('ask');
+    setDraftSituation('');
+    setDraftThoughts('');
+    setDraftPhysical('');
+    setDraftBehaviors('');
+    setVoiceError(null);
+  }, [reflection.empathic_reflection]);
+
+  useEffect(() => {
+    return () => {
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        // ignore cleanup error
+      }
+    };
+  }, []);
+
+  const speechSupported =
+    typeof window !== 'undefined' &&
+    Boolean(
+      (window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown })
+        .SpeechRecognition ||
+        (window as unknown as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition
+    );
+
+  const stopMissingVoice = () => {
+    try {
+      recognitionRef.current?.stop();
+    } catch {
+      // ignore
+    }
+    recognitionRef.current = null;
+    setListeningField(null);
+  };
+
+  const toggleMissingVoice = (field: MissingVoiceField) => {
+    setVoiceError(null);
+    if (listeningField === field) {
+      stopMissingVoice();
+      return;
+    }
+
+    stopMissingVoice();
+
+    const SpeechRec =
+      (window as unknown as { SpeechRecognition?: new () => SpeechRecognitionLike })
+        .SpeechRecognition ||
+      (window as unknown as { webkitSpeechRecognition?: new () => SpeechRecognitionLike })
+        .webkitSpeechRecognition;
+
+    if (!SpeechRec) {
+      setVoiceError('เบราว์เซอร์นี้ยังไม่รองรับการพิมพ์ด้วยเสียงภาษาไทย คุณสามารถพิมพ์กรอกเพิ่มได้เลยครับ');
+      return;
+    }
+
+    try {
+      const rec = new SpeechRec();
+      rec.lang = 'th-TH';
+      rec.continuous = true;
+      rec.interimResults = true;
+
+      const getInitialValue = () => {
+        if (field === 'situation') return draftSituation;
+        if (field === 'automatic_thoughts') return draftThoughts;
+        if (field === 'physical_sensations') return draftPhysical;
+        if (field === 'behaviors_or_urges') return draftBehaviors;
+        return newEmotionLabel;
+      };
+
+      const setFieldValue = (val: string) => {
+        if (field === 'situation') setDraftSituation(val);
+        else if (field === 'automatic_thoughts') setDraftThoughts(val);
+        else if (field === 'physical_sensations') setDraftPhysical(val);
+        else if (field === 'behaviors_or_urges') setDraftBehaviors(val);
+        else setNewEmotionLabel(val);
+      };
+
+      let baseText = getInitialValue().trim();
+      if (baseText) baseText = `${baseText} `;
+
+      rec.onresult = (event) => {
+        let interim = '';
+        let finalSeg = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const t = event.results[i][0]?.transcript ?? '';
+          if (event.results[i].isFinal) {
+            finalSeg += t;
+          } else {
+            interim += t;
+          }
+        }
+        if (finalSeg) {
+          baseText += `${finalSeg.trim()} `;
+        }
+        setFieldValue((baseText + interim).trim());
+      };
+
+      rec.onerror = (ev) => {
+        if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
+          setVoiceError('ไม่ได้รับอนุญาตให้ใช้ไมโครโฟน กรุณาเปิดสิทธิ์ไมโครโฟนหรือพิมพ์กรอกเพิ่มได้เลย');
+        } else if (ev.error !== 'aborted') {
+          setVoiceError('รับเสียงไม่ชัดเจนในขณะนี้ สามารถลองพูดอีกครั้งหรือพิมพ์กรอกได้เลย');
+        }
+        setListeningField(null);
+      };
+
+      rec.onend = () => {
+        setListeningField(null);
+      };
+
+      recognitionRef.current = rec;
+      rec.start();
+      setListeningField(field);
+    } catch {
+      setVoiceError('ไม่สามารถเริ่มรับเสียงได้ในขณะนี้ กรุณาพิมพ์กรอกเพิ่มได้เลย');
+      setListeningField(null);
+    }
+  };
 
   const biases = reflection.cognitive_biases ?? [];
 
@@ -213,290 +378,25 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
     missingPhysical ||
     missingBehavior;
 
+  const missingSummaryLabels: string[] = [];
+  if (missingSituation) missingSummaryLabels.push('สถานการณ์');
+  if (missingThoughts) missingSummaryLabels.push('ความคิดอัตโนมัติ');
+  if (missingThoughtBelief) missingSummaryLabels.push('ระดับความเชื่อ (%)');
+  if (missingAnyEmotion) missingSummaryLabels.push('ความรู้สึกและคะแนน (/10)');
+  else if (unratedEmotions.length > 0) missingSummaryLabels.push('คะแนนความรู้สึก (/10)');
+  if (missingPhysical) missingSummaryLabels.push('อาการทางกาย');
+  if (missingBehavior) missingSummaryLabels.push('พฤติกรรมหรือการจัดการ');
+
   return (
     <div className="space-y-6">
-      {/* Story Theme Visual Illustration based on user's story */}
+      {/* 1. Story Theme Visual Illustration based on user's story */}
       <StoryThemeVisual
         reflection={reflection}
         safetyLevel={safetyLevel}
         lowStimulationMode={lowStimulationMode}
       />
 
-      {/* Reflective Mirror Summary */}
-      <div className="rounded-3xl border border-[#DCE4F2] bg-white p-6 sm:p-7 shadow-sm">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-[#4A5873]">
-              <span className="inline-flex items-center gap-1 font-medium text-[#0F766E]">
-                <ShieldCheck className="h-3.5 w-3.5" />
-                ปิดบังตัวตนอัตโนมัติก่อนวิเคราะห์ {autoMaskedCount} รายการ
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>สกัดเฉพาะสิ่งที่คุณเล่าจริง (ไม่แต่งเติมเพิ่มเอง)</span>
-            </div>
-            <h2 className="font-play mt-1.5 text-xl font-bold text-[#162033]">
-              KitArRai เรียบเรียงความคิดจากเรื่องราวของคุณ
-            </h2>
-          </div>
-
-          {hasMappingTable && (
-            <button
-              type="button"
-              onClick={() => onToggleRehydrate(!rehydrateEnabled)}
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3.5 py-1.5 text-xs font-medium text-[#162033] hover:bg-[#EEF4FF] shrink-0"
-            >
-              {rehydrateEnabled ? (
-                <>
-                  <EyeOff className="h-3.5 w-3.5 text-[#3B5BDB]" />
-                  แสดงเป็นรหัสปิดบังตัวตน
-                </>
-              ) : (
-                <>
-                  <Eye className="h-3.5 w-3.5 text-[#3B5BDB]" />
-                  แทนชื่อจริงคืนเฉพาะบนเครื่อง
-                </>
-              )}
-            </button>
-          )}
-        </div>
-
-        <p className="mt-4 text-base leading-relaxed text-[#1E293B]">
-          {reflection.empathic_reflection}
-        </p>
-
-        {reflection.gentle_next_step && (
-          <div className="mt-4 rounded-2xl border border-[#FDE68A] bg-[#FFFBEB] p-4">
-            <div className="text-xs font-semibold text-[#B45309]">
-              ก้าวเล็กๆ ที่อาจช่วยประคับประคองใจ
-            </div>
-            <p className="mt-1 text-sm leading-relaxed text-[#451A03]">
-              {reflection.gentle_next_step}
-            </p>
-          </div>
-        )}
-      </div>
-
-      {/* Follow-up Questions when 5-Part CBT information or ratings are incomplete */}
-      {hasIncompleteCbt && (
-        <div className="rounded-3xl border border-[#FDE68A] bg-[#FFFBEB]/85 p-5 sm:p-6 shadow-sm">
-          <div className="flex items-start gap-2.5">
-            <HelpCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#B45309]" />
-            <div>
-              <h3 className="font-play text-base font-bold text-[#162033]">
-                มีข้อมูลบางส่วนใน 5-Part CBT ที่ยังไม่ได้ระบุ — ตอบเพิ่มเติมเพื่อให้บันทึกตรงกับใจที่สุด
-              </h3>
-              <p className="mt-0.5 text-xs text-[#78350F]">
-                ระบบไม่เดาหรือแต่งเติมตัวเลขและอาการแทนคุณ คุณสามารถเติมเฉพาะข้อที่อยากระบุได้เลย
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-4 space-y-4">
-            {missingSituation && (
-              <div className="rounded-2xl border border-[#FDE68A] bg-white p-4">
-                <label className="block text-xs font-semibold text-[#162033]">
-                  1. วันนี้เจอสถานการณ์หรือเหตุการณ์อะไรมาบ้าง?
-                </label>
-                <input
-                  type="text"
-                  placeholder="พิมพ์สถานการณ์สั้นๆ ที่เกิดขึ้น..."
-                  onBlur={(e) => {
-                    if (e.target.value.trim()) {
-                      onChange({ ...reflection, situation: e.target.value.trim() });
-                    }
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && e.currentTarget.value.trim()) {
-                      onChange({ ...reflection, situation: e.currentTarget.value.trim() });
-                    }
-                  }}
-                  className="mt-2 w-full rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-2 text-sm text-[#162033] focus:border-[#3B5BDB] focus:bg-white focus:outline-none"
-                />
-                <p className="mt-1 text-[11px] text-[#64748B]">พิมพ์แล้วกด Enter หรือแตะพื้นที่ว่างเพื่อบันทึก</p>
-              </div>
-            )}
-
-            {missingThoughts && (
-              <div className="rounded-2xl border border-[#FDE68A] bg-white p-4">
-                <label className="block text-xs font-semibold text-[#162033]">
-                  2. ตอนนั้นมีความคิดหรือเสียงในใจอะไรผุดขึ้นมาบ้าง?
-                </label>
-                <input
-                  type="text"
-                  placeholder="เช่น กลัวว่าจะทำพลาด, คิดว่าตัวเองไม่เก่งพอ..."
-                  onBlur={(e) => {
-                    if (e.target.value.trim()) {
-                      onChange({ ...reflection, automatic_thoughts: e.target.value.trim() });
-                    }
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && e.currentTarget.value.trim()) {
-                      onChange({ ...reflection, automatic_thoughts: e.currentTarget.value.trim() });
-                    }
-                  }}
-                  className="mt-2 w-full rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-2 text-sm text-[#162033] focus:border-[#3B5BDB] focus:bg-white focus:outline-none"
-                />
-              </div>
-            )}
-
-            {missingThoughtBelief && (
-              <div className="rounded-2xl border border-[#C7D4F4] bg-white p-4">
-                <p className="text-xs font-semibold text-[#162033]">
-                  คุณเชื่อความคิดที่ผุดขึ้นนี้กี่เปอร์เซ็นต์ (เต็ม 100%)?
-                </p>
-                <p className="mt-0.5 text-xs text-[#4A5873]">
-                  &ldquo;{reflection.automatic_thoughts}&rdquo;
-                </p>
-                <div className="mt-2.5 flex flex-wrap gap-2">
-                  {[10, 30, 50, 70, 85, 100].map((pct) => (
-                    <button
-                      key={pct}
-                      type="button"
-                      onClick={() => onChange({ ...reflection, thought_belief_percent: pct })}
-                      className="min-h-[36px] rounded-xl border border-[#C7D4F4] bg-[#EEF4FF] px-3 py-1 text-xs font-semibold text-[#2B4ACB] hover:bg-[#3B5BDB] hover:text-white"
-                    >
-                      {pct}%
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {missingAnyEmotion && (
-              <div className="rounded-2xl border border-[#FDE68A] bg-white p-4">
-                <p className="text-xs font-semibold text-[#162033]">
-                  3. ตอนนั้นคุณรู้สึกอะไร และความรู้สึกนั้นให้กี่คะแนน (เต็ม 10)?
-                </p>
-                <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                  {['กังวล', 'เศร้า', 'โกรธ', 'เหนื่อยใจ', 'กดดัน', 'สับสน'].map((label) => (
-                    <button
-                      key={label}
-                      type="button"
-                      onClick={() => handleAddEmotion(label, newEmotionScore10)}
-                      className="rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-1 text-xs font-medium text-[#334155] hover:border-[#D97706] hover:bg-[#FFFBEB]"
-                    >
-                      + {label} ({newEmotionScore10}/10)
-                    </button>
-                  ))}
-                </div>
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <input
-                    type="text"
-                    value={newEmotionLabel}
-                    onChange={(e) => setNewEmotionLabel(e.target.value)}
-                    placeholder="หรือพิมพ์ความรู้สึกเอง..."
-                    className="min-w-[160px] flex-1 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-1.5 text-xs text-[#162033]"
-                  />
-                  <label className="flex items-center gap-1.5 text-xs text-[#4A5873]">
-                    <span>คะแนน:</span>
-                    <select
-                      value={newEmotionScore10}
-                      onChange={(e) => setNewEmotionScore10(Number(e.target.value))}
-                      className="rounded-lg border border-[#DCE4F2] bg-white px-2 py-1 text-xs font-semibold text-[#162033]"
-                    >
-                      {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
-                        <option key={n} value={n}>
-                          {n}/10
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <button
-                    type="button"
-                    disabled={!newEmotionLabel.trim()}
-                    onClick={() => handleAddEmotion(newEmotionLabel, newEmotionScore10)}
-                    className="rounded-xl bg-[#D97706] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#B45309] disabled:opacity-45"
-                  >
-                    เพิ่มความรู้สึก
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {unratedEmotions.map(({ em, idx }) => (
-              <div key={`${em.label}-${idx}`} className="rounded-2xl border border-[#FDE68A] bg-white p-4">
-                <p className="text-xs font-semibold text-[#162033]">
-                  ความรู้สึก &ldquo;{em.label}&rdquo; ตอนนี้ให้กี่คะแนน (เต็ม 10)?
-                </p>
-                <div className="mt-2.5 flex flex-wrap gap-1.5">
-                  {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((score) => (
-                    <button
-                      key={score}
-                      type="button"
-                      onClick={() => handleEmotionScore10(idx, score)}
-                      className="min-h-[34px] min-w-[36px] rounded-lg border border-[#FDE68A] bg-[#FFFBEB] px-2 text-xs font-semibold text-[#92400E] hover:bg-[#D97706] hover:text-white"
-                    >
-                      {score}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ))}
-
-            {missingPhysical && (
-              <div className="rounded-2xl border border-[#CBE7DF] bg-white p-4">
-                <p className="text-xs font-semibold text-[#162033]">
-                  4. ตอนนั้นร่างกายมีอาการอะไรบ้างไหม (เช่น ใจเต้นเร็ว ตึงบ่า แน่นหน้าอก)?
-                </p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  <input
-                    type="text"
-                    placeholder="พิมพ์อาการทางกายที่รู้สึก..."
-                    onBlur={(e) => {
-                      if (e.target.value.trim()) {
-                        onChange({ ...reflection, physical_sensations: e.target.value.trim() });
-                      }
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && e.currentTarget.value.trim()) {
-                        onChange({
-                          ...reflection,
-                          physical_sensations: e.currentTarget.value.trim(),
-                        });
-                      }
-                    }}
-                    className="min-w-[200px] flex-1 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-2 text-xs text-[#162033]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onChange({ ...reflection, physical_sensations: 'ไม่มีอาการทางกายชัดเจน' })
-                    }
-                    className="rounded-xl border border-[#CBE7DF] bg-[#F2FBF8] px-3 py-1.5 text-xs font-medium text-[#0F766E] hover:bg-[#D1FAE5]"
-                  >
-                    ไม่มีอาการทางกายชัดเจน
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {missingBehavior && (
-              <div className="rounded-2xl border border-[#DDD6FE] bg-white p-4">
-                <p className="text-xs font-semibold text-[#162033]">
-                  5. ตอนนั้นคุณทำอะไรลงไป หรือจัดการความคิดและอารมณ์นั้นยังไงบ้าง?
-                </p>
-                <input
-                  type="text"
-                  placeholder="เช่น นั่งเงียบๆ, โทรหาเพื่อน, เลี่ยงการคุย..."
-                  onBlur={(e) => {
-                    if (e.target.value.trim()) {
-                      onChange({ ...reflection, behaviors_or_urges: e.target.value.trim() });
-                    }
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && e.currentTarget.value.trim()) {
-                      onChange({ ...reflection, behaviors_or_urges: e.currentTarget.value.trim() });
-                    }
-                  }}
-                  className="mt-2 w-full rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-2 text-xs text-[#162033]"
-                />
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Color-Coded Semantic SVG Cycle Diagram (with Cognitive Biases Lens) + Direct Inline Editor */}
+      {/* 2. Top Priority Section directly under Story Theme: CBT Connection Diagram + Safe Place Gacha */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
         <div className="rounded-3xl border border-[#DCE4F2] bg-white p-5 sm:p-6 shadow-sm lg:col-span-7">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -771,8 +671,10 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
           </div>
         </div>
 
-        {/* Right Column: User Agency Direct Editor Panel + Optional Right-Bottom Slot */}
+        {/* Right Column: Safe Place Gacha at Top Next to Diagram + User Agency Direct Editor Panel */}
         <div className="space-y-6 lg:col-span-5">
+          {rightSidebarExtra}
+
           <div className="rounded-3xl border border-[#DCE4F2] bg-white p-5 sm:p-6 shadow-sm">
             <div className="flex items-center gap-2">
               <Edit3 className="h-4 w-4 text-[#3B5BDB]" />
@@ -999,9 +901,545 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
             )}
           </div>
           </div>
-          {rightSidebarExtra}
         </div>
       </div>
+
+      {/* 3. Reflective Mirror Summary */}
+      <div className="rounded-3xl border border-[#DCE4F2] bg-white p-6 sm:p-7 shadow-sm">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[#4A5873]">
+              <span className="inline-flex items-center gap-1 font-medium text-[#0F766E]">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                ปิดบังตัวตนอัตโนมัติก่อนวิเคราะห์ {autoMaskedCount} รายการ
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>สกัดเฉพาะสิ่งที่คุณเล่าจริง (ไม่แต่งเติมเพิ่มเอง)</span>
+            </div>
+            <h2 className="font-play mt-1.5 text-xl font-bold text-[#162033]">
+              KitArRai เรียบเรียงความคิดจากเรื่องราวของคุณ
+            </h2>
+          </div>
+
+          {hasMappingTable && (
+            <button
+              type="button"
+              onClick={() => onToggleRehydrate(!rehydrateEnabled)}
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3.5 py-1.5 text-xs font-medium text-[#162033] hover:bg-[#EEF4FF] shrink-0"
+            >
+              {rehydrateEnabled ? (
+                <>
+                  <EyeOff className="h-3.5 w-3.5 text-[#3B5BDB]" />
+                  แสดงเป็นรหัสปิดบังตัวตน
+                </>
+              ) : (
+                <>
+                  <Eye className="h-3.5 w-3.5 text-[#3B5BDB]" />
+                  แทนชื่อจริงคืนเฉพาะบนเครื่อง
+                </>
+              )}
+            </button>
+          )}
+        </div>
+
+        <p className="mt-4 text-base leading-relaxed text-[#1E293B]">
+          {reflection.empathic_reflection}
+        </p>
+
+        {reflection.gentle_next_step && (
+          <div className="mt-4 rounded-2xl border border-[#FDE68A] bg-[#FFFBEB] p-4">
+            <div className="text-xs font-semibold text-[#B45309]">
+              ก้าวเล็กๆ ที่อาจช่วยประคับประคองใจ
+            </div>
+            <p className="mt-1 text-sm leading-relaxed text-[#451A03]">
+              {reflection.gentle_next_step}
+            </p>
+          </div>
+        )}
+      </div>
+
+      {/* 4. Opt-in Question for Incomplete 5-Part CBT (Ask First -> Then Type or Voice Record) */}
+      {hasIncompleteCbt && (
+        <div className="rounded-3xl border border-[#FDE68A] bg-[#FFFBEB]/90 p-5 sm:p-6 shadow-sm">
+          {wantsToAddMissing === 'ask' && (
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-3">
+                <HelpCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#B45309]" />
+                <div>
+                  <h3 className="font-play text-base font-bold text-[#162033]">
+                    มีข้อมูลบางส่วนใน 5-Part CBT ที่ยังไม่ได้ระบุ — คุณอยากบันทึกเพิ่มเติมไหม?
+                  </h3>
+                  <p className="mt-1 text-xs leading-relaxed text-[#78350F]">
+                    ระบบไม่แต่งเติมข้อมูลแทนคุณ ส่วนที่ยังว่างอยู่ตอนนี้: {missingSummaryLabels.join(' · ')}
+                  </p>
+                  <p className="mt-1 text-xs text-[#4A5873]">
+                    หากอยากเติมให้ครบ คุณสามารถเลือก <strong>พิมพ์กรอกเพิ่ม</strong> หรือ <strong>พูดบันทึกเพิ่ม</strong> ได้เลย
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setWantsToAddMissing('yes')}
+                  className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#D97706] px-4 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-[#B45309]"
+                >
+                  <Mic className="h-4 w-4" />
+                  อยากบันทึกเพิ่ม (กรอก / พูด)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setWantsToAddMissing('no')}
+                  className="inline-flex min-h-[42px] items-center justify-center rounded-xl border border-[#FDE68A] bg-white px-4 py-2 text-xs font-medium text-[#78350F] hover:bg-[#FEF3C7]"
+                >
+                  ยังไม่ต้องการ / ข้ามไว้ก่อน
+                </button>
+              </div>
+            </div>
+          )}
+
+          {wantsToAddMissing === 'no' && (
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-xs text-[#78350F]">
+                ข้ามการบันทึกข้อมูลที่ยังไม่ได้ระบุไว้ก่อน (ส่วนที่ยังว่างจะแสดงเป็น “ยังไม่ระบุ”)
+              </p>
+              <button
+                type="button"
+                onClick={() => setWantsToAddMissing('yes')}
+                className="self-start text-xs font-semibold text-[#B45309] underline underline-offset-4 hover:text-[#92400E] sm:self-auto"
+              >
+                เปลี่ยนใจ · เปิดบันทึกข้อมูลที่ขาดเพิ่ม
+              </button>
+            </div>
+          )}
+
+          {wantsToAddMissing === 'yes' && (
+            <>
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                <div className="flex items-start gap-2.5">
+                  <HelpCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#B45309]" />
+                  <div>
+                    <h3 className="font-play text-base font-bold text-[#162033]">
+                      เติมข้อมูลที่ยังขาดใน 5-Part CBT (พิมพ์กรอกเพิ่ม หรือกดปุ่มไมโครโฟนเพื่อพูดบันทึกเพิ่ม)
+                    </h3>
+                    <p className="mt-0.5 text-xs text-[#78350F]">
+                      เติมเฉพาะข้อที่คุณสะดวกได้เลย หรือกดหยุดไว้ก่อนเมื่อพูดเสร็จแล้วกดบันทึกข้อนั้นๆ
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopMissingVoice();
+                    setWantsToAddMissing('no');
+                  }}
+                  className="self-start rounded-xl border border-[#FDE68A] bg-white px-3 py-1.5 text-xs font-medium text-[#78350F] hover:bg-[#FEF3C7] shrink-0"
+                >
+                  พับเก็บไว้ก่อน
+                </button>
+              </div>
+
+              {voiceError && (
+                <p className="mt-3 rounded-xl border border-[#FECACA] bg-white px-3.5 py-2 text-xs text-[#B91C1C]">
+                  {voiceError}
+                </p>
+              )}
+
+              <div className="mt-4 space-y-4">
+                {missingSituation && (
+                  <div className="rounded-2xl border border-[#FDE68A] bg-white p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="text-xs font-semibold text-[#162033]">
+                        1. วันนี้เจอสถานการณ์หรือเหตุการณ์อะไรมาบ้าง?
+                      </label>
+                      {speechSupported && (
+                        <button
+                          type="button"
+                          onClick={() => toggleMissingVoice('situation')}
+                          className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                            listeningField === 'situation'
+                              ? 'bg-[#DC2626] text-white'
+                              : 'border border-[#DCE4F2] bg-[#F8FAFD] text-[#3B5BDB] hover:bg-[#EEF4FF]'
+                          }`}
+                        >
+                          {listeningField === 'situation' ? (
+                            <>
+                              <Square className="h-3 w-3 fill-current" />
+                              กำลังฟัง... กดเพื่อหยุด
+                            </>
+                          ) : (
+                            <>
+                              <Mic className="h-3.5 w-3.5" />
+                              พูดบันทึกเพิ่ม
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <input
+                        type="text"
+                        value={draftSituation}
+                        onChange={(e) => setDraftSituation(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && draftSituation.trim()) {
+                            stopMissingVoice();
+                            onChange({ ...reflection, situation: draftSituation.trim() });
+                          }
+                        }}
+                        placeholder="พิมพ์สถานการณ์ หรือกดปุ่มพูดบันทึกเพิ่ม..."
+                        className="min-w-[200px] flex-1 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-2 text-sm text-[#162033] focus:border-[#3B5BDB] focus:bg-white focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        disabled={!draftSituation.trim()}
+                        onClick={() => {
+                          stopMissingVoice();
+                          onChange({ ...reflection, situation: draftSituation.trim() });
+                        }}
+                        className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-[#3B5BDB] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#2F4AC2] disabled:opacity-45"
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                        บันทึกข้อนี้
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {missingThoughts && (
+                  <div className="rounded-2xl border border-[#FDE68A] bg-white p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="text-xs font-semibold text-[#162033]">
+                        2. ตอนนั้นมีความคิดหรือเสียงในใจอะไรผุดขึ้นมาบ้าง?
+                      </label>
+                      {speechSupported && (
+                        <button
+                          type="button"
+                          onClick={() => toggleMissingVoice('automatic_thoughts')}
+                          className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                            listeningField === 'automatic_thoughts'
+                              ? 'bg-[#DC2626] text-white'
+                              : 'border border-[#DCE4F2] bg-[#F8FAFD] text-[#3B5BDB] hover:bg-[#EEF4FF]'
+                          }`}
+                        >
+                          {listeningField === 'automatic_thoughts' ? (
+                            <>
+                              <Square className="h-3 w-3 fill-current" />
+                              กำลังฟัง... กดเพื่อหยุด
+                            </>
+                          ) : (
+                            <>
+                              <Mic className="h-3.5 w-3.5" />
+                              พูดบันทึกเพิ่ม
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <input
+                        type="text"
+                        value={draftThoughts}
+                        onChange={(e) => setDraftThoughts(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && draftThoughts.trim()) {
+                            stopMissingVoice();
+                            onChange({ ...reflection, automatic_thoughts: draftThoughts.trim() });
+                          }
+                        }}
+                        placeholder="เช่น กลัวว่าจะทำพลาด, คิดว่าตัวเองไม่เก่งพอ..."
+                        className="min-w-[200px] flex-1 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-2 text-sm text-[#162033] focus:border-[#3B5BDB] focus:bg-white focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        disabled={!draftThoughts.trim()}
+                        onClick={() => {
+                          stopMissingVoice();
+                          onChange({ ...reflection, automatic_thoughts: draftThoughts.trim() });
+                        }}
+                        className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-[#4338CA] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#3730A3] disabled:opacity-45"
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                        บันทึกข้อนี้
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {missingThoughtBelief && (
+                  <div className="rounded-2xl border border-[#C7D4F4] bg-white p-4">
+                    <p className="text-xs font-semibold text-[#162033]">
+                      คุณเชื่อความคิดที่ผุดขึ้นนี้กี่เปอร์เซ็นต์ (เต็ม 100%)?
+                    </p>
+                    <p className="mt-0.5 text-xs text-[#4A5873]">
+                      &ldquo;{reflection.automatic_thoughts}&rdquo;
+                    </p>
+                    <div className="mt-2.5 flex flex-wrap gap-2">
+                      {[10, 30, 50, 70, 85, 100].map((pct) => (
+                        <button
+                          key={pct}
+                          type="button"
+                          onClick={() => onChange({ ...reflection, thought_belief_percent: pct })}
+                          className="min-h-[36px] rounded-xl border border-[#C7D4F4] bg-[#EEF4FF] px-3 py-1 text-xs font-semibold text-[#2B4ACB] hover:bg-[#3B5BDB] hover:text-white"
+                        >
+                          {pct}%
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {missingAnyEmotion && (
+                  <div className="rounded-2xl border border-[#FDE68A] bg-white p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs font-semibold text-[#162033]">
+                        3. ตอนนั้นคุณรู้สึกอะไร และความรู้สึกนั้นให้กี่คะแนน (เต็ม 10)?
+                      </p>
+                      {speechSupported && (
+                        <button
+                          type="button"
+                          onClick={() => toggleMissingVoice('newEmotionLabel')}
+                          className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                            listeningField === 'newEmotionLabel'
+                              ? 'bg-[#DC2626] text-white'
+                              : 'border border-[#DCE4F2] bg-[#F8FAFD] text-[#B45309] hover:bg-[#FFFBEB]'
+                          }`}
+                        >
+                          {listeningField === 'newEmotionLabel' ? (
+                            <>
+                              <Square className="h-3 w-3 fill-current" />
+                              กำลังฟัง... กดเพื่อหยุด
+                            </>
+                          ) : (
+                            <>
+                              <Mic className="h-3.5 w-3.5" />
+                              พูดชื่ออารมณ์
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </div>
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      {['กังวล', 'เศร้า', 'โกรธ', 'เหนื่อยใจ', 'กดดัน', 'สับสน'].map((label) => (
+                        <button
+                          key={label}
+                          type="button"
+                          onClick={() => handleAddEmotion(label, newEmotionScore10)}
+                          className="rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-1 text-xs font-medium text-[#334155] hover:border-[#D97706] hover:bg-[#FFFBEB]"
+                        >
+                          + {label} ({newEmotionScore10}/10)
+                        </button>
+                      ))}
+                    </div>
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <input
+                        type="text"
+                        value={newEmotionLabel}
+                        onChange={(e) => setNewEmotionLabel(e.target.value)}
+                        placeholder="หรือพิมพ์ / พูดความรู้สึกเอง..."
+                        className="min-w-[160px] flex-1 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-1.5 text-xs text-[#162033]"
+                      />
+                      <label className="flex items-center gap-1.5 text-xs text-[#4A5873]">
+                        <span>คะแนน:</span>
+                        <select
+                          value={newEmotionScore10}
+                          onChange={(e) => setNewEmotionScore10(Number(e.target.value))}
+                          className="rounded-lg border border-[#DCE4F2] bg-white px-2 py-1 text-xs font-semibold text-[#162033]"
+                        >
+                          {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
+                            <option key={n} value={n}>
+                              {n}/10
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <button
+                        type="button"
+                        disabled={!newEmotionLabel.trim()}
+                        onClick={() => {
+                          stopMissingVoice();
+                          handleAddEmotion(newEmotionLabel, newEmotionScore10);
+                        }}
+                        className="rounded-xl bg-[#D97706] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#B45309] disabled:opacity-45"
+                      >
+                        เพิ่มความรู้สึก
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {unratedEmotions.map(({ em, idx }) => (
+                  <div
+                    key={`${em.label}-${idx}`}
+                    className="rounded-2xl border border-[#FDE68A] bg-white p-4"
+                  >
+                    <p className="text-xs font-semibold text-[#162033]">
+                      ความรู้สึก &ldquo;{em.label}&rdquo; ตอนนี้ให้กี่คะแนน (เต็ม 10)?
+                    </p>
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((score) => (
+                        <button
+                          key={score}
+                          type="button"
+                          onClick={() => handleEmotionScore10(idx, score)}
+                          className="min-h-[34px] min-w-[36px] rounded-lg border border-[#FDE68A] bg-[#FFFBEB] px-2 text-xs font-semibold text-[#92400E] hover:bg-[#D97706] hover:text-white"
+                        >
+                          {score}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+
+                {missingPhysical && (
+                  <div className="rounded-2xl border border-[#CBE7DF] bg-white p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs font-semibold text-[#162033]">
+                        4. ตอนนั้นร่างกายมีอาการอะไรบ้างไหม (เช่น ใจเต้นเร็ว ตึงบ่า แน่นหน้าอก)?
+                      </p>
+                      {speechSupported && (
+                        <button
+                          type="button"
+                          onClick={() => toggleMissingVoice('physical_sensations')}
+                          className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                            listeningField === 'physical_sensations'
+                              ? 'bg-[#DC2626] text-white'
+                              : 'border border-[#DCE4F2] bg-[#F8FAFD] text-[#0F766E] hover:bg-[#ECFDF5]'
+                          }`}
+                        >
+                          {listeningField === 'physical_sensations' ? (
+                            <>
+                              <Square className="h-3 w-3 fill-current" />
+                              กำลังฟัง... กดเพื่อหยุด
+                            </>
+                          ) : (
+                            <>
+                              <Mic className="h-3.5 w-3.5" />
+                              พูดบันทึกเพิ่ม
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <input
+                        type="text"
+                        value={draftPhysical}
+                        onChange={(e) => setDraftPhysical(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && draftPhysical.trim()) {
+                            stopMissingVoice();
+                            onChange({
+                              ...reflection,
+                              physical_sensations: draftPhysical.trim(),
+                            });
+                          }
+                        }}
+                        placeholder="พิมพ์อาการทางกาย หรือกดปุ่มพูดบันทึกเพิ่ม..."
+                        className="min-w-[200px] flex-1 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-2 text-xs text-[#162033]"
+                      />
+                      <button
+                        type="button"
+                        disabled={!draftPhysical.trim()}
+                        onClick={() => {
+                          stopMissingVoice();
+                          onChange({
+                            ...reflection,
+                            physical_sensations: draftPhysical.trim(),
+                          });
+                        }}
+                        className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-[#0F766E] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#0D625B] disabled:opacity-45"
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                        บันทึกข้อนี้
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          stopMissingVoice();
+                          onChange({
+                            ...reflection,
+                            physical_sensations: 'ไม่มีอาการทางกายชัดเจน',
+                          });
+                        }}
+                        className="rounded-xl border border-[#CBE7DF] bg-[#F2FBF8] px-3 py-1.5 text-xs font-medium text-[#0F766E] hover:bg-[#D1FAE5]"
+                      >
+                        ไม่มีอาการทางกายชัดเจน
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {missingBehavior && (
+                  <div className="rounded-2xl border border-[#DDD6FE] bg-white p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs font-semibold text-[#162033]">
+                        5. ตอนนั้นคุณทำอะไรลงไป หรือจัดการความคิดและอารมณ์นั้นยังไงบ้าง?
+                      </p>
+                      {speechSupported && (
+                        <button
+                          type="button"
+                          onClick={() => toggleMissingVoice('behaviors_or_urges')}
+                          className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                            listeningField === 'behaviors_or_urges'
+                              ? 'bg-[#DC2626] text-white'
+                              : 'border border-[#DCE4F2] bg-[#F8FAFD] text-[#6D28D9] hover:bg-[#F5F3FF]'
+                          }`}
+                        >
+                          {listeningField === 'behaviors_or_urges' ? (
+                            <>
+                              <Square className="h-3 w-3 fill-current" />
+                              กำลังฟัง... กดเพื่อหยุด
+                            </>
+                          ) : (
+                            <>
+                              <Mic className="h-3.5 w-3.5" />
+                              พูดบันทึกเพิ่ม
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <input
+                        type="text"
+                        value={draftBehaviors}
+                        onChange={(e) => setDraftBehaviors(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && draftBehaviors.trim()) {
+                            stopMissingVoice();
+                            onChange({
+                              ...reflection,
+                              behaviors_or_urges: draftBehaviors.trim(),
+                            });
+                          }
+                        }}
+                        placeholder="เช่น นั่งเงียบๆ, โทรหาเพื่อน, เลี่ยงการคุย..."
+                        className="min-w-[200px] flex-1 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-2 text-xs text-[#162033]"
+                      />
+                      <button
+                        type="button"
+                        disabled={!draftBehaviors.trim()}
+                        onClick={() => {
+                          stopMissingVoice();
+                          onChange({
+                            ...reflection,
+                            behaviors_or_urges: draftBehaviors.trim(),
+                          });
+                        }}
+                        className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-[#6D28D9] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#5B21B6] disabled:opacity-45"
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                        บันทึกข้อนี้
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 };

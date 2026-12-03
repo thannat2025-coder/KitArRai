@@ -29,6 +29,7 @@ interface ModernLanguageModelApi {
     initialPrompts?: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
     expectedInputs?: Array<{ type: string; languages?: string[] }>;
     expectedOutputs?: Array<{ type: string; languages?: string[] }>;
+    monitor?: (m: EventTarget) => void;
   }) => Promise<DeviceAiSession>;
 }
 
@@ -38,6 +39,12 @@ interface LegacyWindowAiApi {
     create?: (options?: { systemPrompt?: string }) => Promise<DeviceAiSession>;
   };
 }
+
+export type DeviceGeminiAvailability =
+  | 'ready'
+  | 'downloadable'
+  | 'downloading'
+  | 'unsupported';
 
 const STORY_THEME_JSON_SCHEMA: Record<string, unknown> = {
   type: 'object',
@@ -206,27 +213,78 @@ function getLegacyWindowAi(): LegacyWindowAiApi['languageModel'] | null {
     : null;
 }
 
-export async function isDeviceGeminiAvailable(): Promise<boolean> {
+export async function getDeviceGeminiStatus(): Promise<DeviceGeminiAvailability> {
   try {
     const modern = getModernLanguageModel();
     if (modern?.availability) {
       const status = await modern.availability();
-      if (status === 'available' || status === 'readily') {
-        return true;
-      }
+      if (status === 'available' || status === 'readily') return 'ready';
+      if (status === 'downloadable' || status === 'after-download') return 'downloadable';
+      if (status === 'downloading') return 'downloading';
+      return 'unsupported';
     }
 
     const legacy = getLegacyWindowAi();
     if (legacy?.capabilities) {
       const caps = await legacy.capabilities();
-      if (caps?.available === 'readily' || caps?.available === 'available') {
-        return true;
-      }
+      const avail = caps?.available;
+      if (avail === 'readily' || avail === 'available') return 'ready';
+      if (avail === 'after-download' || avail === 'downloadable') return 'downloadable';
+      if (avail === 'downloading') return 'downloading';
+      return 'unsupported';
     }
   } catch {
-    return false;
+    return 'unsupported';
   }
-  return false;
+  return 'unsupported';
+}
+
+export async function authorizeAndWarmupDeviceGemini(
+  onDownloadProgress?: (percent: number) => void
+): Promise<DeviceGeminiAvailability> {
+  const status = await getDeviceGeminiStatus();
+  if (status === 'unsupported') {
+    return 'unsupported';
+  }
+
+  let session: DeviceAiSession | null = null;
+  try {
+    const modern = getModernLanguageModel();
+    if (modern?.create) {
+      session = await modern.create({
+        monitor(m) {
+          m.addEventListener('downloadprogress', (event: Event) => {
+            const ev = event as Event & { loaded?: number; total?: number };
+            if (typeof ev.loaded === 'number' && typeof ev.total === 'number' && ev.total > 0) {
+              const pct = Math.max(0, Math.min(100, Math.round((ev.loaded / ev.total) * 100)));
+              onDownloadProgress?.(pct);
+            }
+          });
+        },
+      });
+      return 'ready';
+    }
+
+    const legacy = getLegacyWindowAi();
+    if (legacy?.create) {
+      session = await legacy.create({});
+      return 'ready';
+    }
+  } catch {
+    return await getDeviceGeminiStatus();
+  } finally {
+    try {
+      session?.destroy?.();
+    } catch {
+      // ignore destroy errors
+    }
+  }
+  return 'unsupported';
+}
+
+export async function isDeviceGeminiAvailable(): Promise<boolean> {
+  const status = await getDeviceGeminiStatus();
+  return status === 'ready';
 }
 
 function extractJsonObjectString(raw: string): string {

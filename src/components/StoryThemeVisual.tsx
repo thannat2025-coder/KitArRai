@@ -565,6 +565,31 @@ const ComposedGeminiSceneSvg: React.FC<{
 
       {/* Scrim for crisp white caption contrast */}
       <rect x="0" y="0" width="800" height="360" fill={`url(#bottomScrim-${uid})`} />
+
+      {/* Copyright badge baked into exported SVG */}
+      <g transform="translate(652, 326)">
+        <rect
+          x="0"
+          y="0"
+          width="132"
+          height="22"
+          rx="11"
+          fill="rgba(15, 23, 42, 0.52)"
+          stroke="rgba(255, 255, 255, 0.28)"
+          strokeWidth="1"
+        />
+        <text
+          x="66"
+          y="15"
+          textAnchor="middle"
+          fontSize="11"
+          fontWeight="600"
+          fill="rgba(255, 255, 255, 0.94)"
+          fontFamily="Bai Jamjuree, sans-serif"
+        >
+          © KitArRai-You
+        </text>
+      </g>
     </svg>
   );
 };
@@ -668,20 +693,81 @@ export const StoryThemeVisual: React.FC<{
     lowStimulationMode
   );
 
-  const handleDownloadSvg = () => {
-    const svgEl = svgRef.current;
-    if (!svgEl) return;
-    const serializer = new XMLSerializer();
-    const rawSvg = serializer.serializeToString(svgEl);
-    const blob = new Blob([rawSvg], { type: 'image/svg+xml;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
+  const handleDownloadVisual = async () => {
+    if (viewMode === 'ai_scene') {
+      const svgEl = svgRef.current;
+      if (!svgEl) return;
+      const serializer = new XMLSerializer();
+      const rawSvg = serializer.serializeToString(svgEl);
+      const commentHeader = '<!-- © KitArRai-You | ลิขสิทธิ์จาก KitArRai-You -->\n';
+      const blob = new Blob([commentHeader + rawSvg], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `kitarrai-story-${theme.scene_key}.svg`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      return;
+    }
+
+    // Export photo view as PNG stamped with title + © KitArRai-You
+    const canvas = document.createElement('canvas');
+    canvas.width = 960;
+    canvas.height = 540;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const grad = ctx.createLinearGradient(0, 0, 960, 540);
+    grad.addColorStop(0, '#E0E7FF');
+    grad.addColorStop(1, '#F4F7FB');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 960, 540);
+
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.crossOrigin = 'anonymous';
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('Image load failed'));
+        el.src = scene.imageUrl;
+      });
+      const scale = Math.max(960 / img.width, 540 / img.height);
+      const dw = img.width * scale;
+      const dh = img.height * scale;
+      ctx.drawImage(img, (960 - dw) / 2, (540 - dh) / 2, dw, dh);
+    } catch {
+      // keep gradient fallback
+    }
+
+    const scrim = ctx.createLinearGradient(0, 260, 0, 540);
+    scrim.addColorStop(0, 'rgba(15,23,42,0)');
+    scrim.addColorStop(1, 'rgba(15,23,42,0.78)');
+    ctx.fillStyle = scrim;
+    ctx.fillRect(0, 260, 960, 280);
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = 'bold 28px "Bai Jamjuree", sans-serif';
+    ctx.fillText(theme.title_th, 36, 462);
+    ctx.font = '18px "Bai Jamjuree", sans-serif';
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    ctx.fillText(theme.mood_caption_th, 36, 496);
+
+    ctx.fillStyle = 'rgba(15,23,42,0.68)';
+    ctx.beginPath();
+    ctx.roundRect(756, 488, 174, 32, 16);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = 'bold 15px "Bai Jamjuree", sans-serif';
+    ctx.fillText('© KitArRai-You', 782, 509);
+
     const link = document.createElement('a');
-    link.href = url;
-    link.download = `kitarrai-story-${theme.scene_key}.svg`;
+    link.href = canvas.toDataURL('image/png');
+    link.download = `kitarrai-story-${theme.scene_key}.png`;
     document.body.appendChild(link);
     link.click();
     link.remove();
-    URL.revokeObjectURL(url);
   };
 
   if (visualGate.disableImagery) {
@@ -765,17 +851,15 @@ export const StoryThemeVisual: React.FC<{
             </button>
           </div>
 
-          {viewMode === 'ai_scene' && (
-            <button
-              type="button"
-              onClick={handleDownloadSvg}
-              title="บันทึกภาพวาด (.SVG)"
-              className="inline-flex h-8 items-center gap-1 rounded-xl bg-white/90 px-2.5 text-[11px] font-semibold text-[#162033] shadow-xs backdrop-blur-xs hover:bg-white"
-            >
-              <Download className="h-3.5 w-3.5 text-[#0F766E]" />
-              <span className="hidden sm:inline">บันทึกภาพ</span>
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={handleDownloadVisual}
+            title={viewMode === 'ai_scene' ? 'บันทึกภาพวาด (.SVG)' : 'บันทึกภาพ (.PNG)'}
+            className="inline-flex h-8 items-center gap-1 rounded-xl bg-white/90 px-2.5 text-[11px] font-semibold text-[#162033] shadow-xs backdrop-blur-xs hover:bg-white"
+          >
+            <Download className="h-3.5 w-3.5 text-[#0F766E]" />
+            <span className="hidden sm:inline">บันทึกภาพ</span>
+          </button>
 
           {onRegenerateVisual && (
             <button
@@ -785,7 +869,7 @@ export const StoryThemeVisual: React.FC<{
               className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-[#3B5BDB]/95 px-3 text-[11px] font-semibold text-white shadow-xs backdrop-blur-xs hover:bg-[#2F4AC2] disabled:opacity-60"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${isRegenerating ? 'animate-spin' : ''}`} />
-              <span>{isRegenerating ? 'กำลังจัดองค์ประกอบภาพ...' : 'ให้ Gemini ฟรีสร้างภาพใหม่'}</span>
+              <span>{isRegenerating ? 'กำลังสร้างภาพ...' : 'สร้างภาพใหม่ (Gemini ฟรี)'}</span>
             </button>
           )}
         </div>
@@ -795,10 +879,10 @@ export const StoryThemeVisual: React.FC<{
             <Sparkles className="h-3.5 w-3.5 text-[#3B5BDB]" />
             <span>
               {reflection.ai_source === 'device_gemini'
-                ? 'ออกแบบภาพด้วย Gemini บนอุปกรณ์'
+                ? 'Gemini บนเครื่อง'
                 : reflection.ai_source === 'free_cloud_gemini'
-                  ? 'ออกแบบภาพด้วย Gemini ฟรีตามเรื่องที่คุณเล่า'
-                  : 'ภาพตามธีมเรื่องที่คุณเล่า'}{' '}
+                  ? 'Gemini ฟรี'
+                  : 'ภาพตามธีมเรื่อง'}{' '}
               · {scene.badgeTh}
             </span>
           </div>
@@ -808,11 +892,6 @@ export const StoryThemeVisual: React.FC<{
           <p className="mt-1 max-w-2xl text-xs sm:text-sm text-white/95 drop-shadow-xs">
             {theme.mood_caption_th}
           </p>
-          {viewMode === 'ai_scene' && activeBlueprint.focal_summary_th && (
-            <p className="mt-1 max-w-2xl text-[11px] text-white/85">
-              องค์ประกอบฉาก: {activeBlueprint.focal_summary_th}
-            </p>
-          )}
         </div>
       </div>
 

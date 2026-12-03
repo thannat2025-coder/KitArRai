@@ -28,10 +28,10 @@ export const CrisisUi: React.FC<CrisisUiProps> = ({
           </div>
           <div>
             <h2 className="font-play text-xl font-bold text-[#162033]">
-              ขออยู่เป็นเพื่อนคุณตรงนี้ก่อนนะ ความปลอดภัยของคุณสำคัญที่สุด
+              ความปลอดภัยของคุณสำคัญที่สุด
             </h2>
-            <p className="mt-1 text-xs text-[#4A5873]">
-              หยุดระบบวิเคราะห์อัตโนมัติชั่วคราว · ไม่มีข้อมูลถูกส่งออกไปภายนอก
+            <p className="mt-0.5 text-xs text-[#4A5873]">
+              หยุดการวิเคราะห์อัตโนมัติชั่วคราว · ไม่มีข้อมูลถูกส่งออกนอกเครื่อง
             </p>
           </div>
         </div>
@@ -47,22 +47,22 @@ export const CrisisUi: React.FC<CrisisUiProps> = ({
         )}
       </div>
 
-      <p className="mt-5 text-[15px] leading-relaxed text-[#1E293B]">
+      <p className="mt-4 text-sm leading-relaxed text-[#1E293B]">
         {otherHarm
-          ? 'ช่วงเวลาที่อารมณ์ตึงเครียดหรือรู้สึกอยากทำร้ายตนเองหรือผู้อื่น คุณไม่จำเป็นต้องรับมือเพียงลำพัง ขอแนะนำให้ถอยห่างจากสถานการณ์ตึงเครียดและติดต่อผู้ช่วยเหลือทันที'
-          : 'หากตอนนี้คุณกำลังรู้สึกหนักหนาจนไม่อยากอยู่ต่อ หรือกังวลว่าจะทำร้ายตัวเอง คุณไม่จำเป็นต้องแบกสิ่งนี้ไว้คนเดียว มีผู้เชี่ยวชาญที่พร้อมรับฟังโดยไม่ตัดสินตลอด 24 ชั่วโมง'}
+          ? 'ขอแนะนำให้ถอยห่างจากสถานการณ์ตึงเครียดและติดต่อผู้ช่วยเหลือทันที'
+          : 'คุณไม่ต้องเผชิญสิ่งนี้คนเดียว มีผู้เชี่ยวชาญพร้อมรับฟังตลอด 24 ชั่วโมง'}
       </p>
 
-      <div className="mt-5 rounded-2xl border border-[#DCE4F2] bg-[#F8FAFD] p-4 sm:p-5">
-        <h3 className="text-sm font-semibold text-[#162033]">สิ่งที่ช่วยประคับประคองความปลอดภัยได้ทันที</h3>
-        <ul className="mt-2.5 space-y-2 text-sm text-[#334155] list-disc list-inside">
-          <li>ขยับตัวไปอยู่ในพื้นที่ที่มีคนอื่นอยู่ใกล้ๆ หรือติดต่อคนที่คุณไว้ใจให้มาอยู่เป็นเพื่อน</li>
-          <li>วางหรือเก็บสิ่งของที่อาจนำมาใช้ทำร้ายตัวเองหรือผู้อื่นให้อยู่ห่างจากมือ</li>
-          <li>ค่อยๆ หายใจเข้าลึกๆ และโทรขอคำปรึกษาจากสายด่วนด้านล่างทันที</li>
+      <div className="mt-4 rounded-2xl border border-[#DCE4F2] bg-[#F8FAFD] p-4">
+        <h3 className="text-sm font-semibold text-[#162033]">สิ่งที่ช่วยได้ทันที</h3>
+        <ul className="mt-2 space-y-1.5 text-sm text-[#334155] list-disc list-inside">
+          <li>ไปอยู่ในพื้นที่ที่มีคนใกล้ชิด หรือโทรหาคนที่ไว้ใจ</li>
+          <li>เก็บสิ่งของที่อาจก่ออันตรายให้อยู่ห่างตัว</li>
+          <li>โทรสายด่วนด้านล่างทันที</li>
         </ul>
       </div>
 
-      <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <a
           href="tel:1323"
           onClick={() => onHotlineTap?.('1323')}
@@ -70,7 +70,7 @@ export const CrisisUi: React.FC<CrisisUiProps> = ({
         >
           <div>
             <div className="text-sm font-semibold">สายด่วนสุขภาพจิต 1323</div>
-            <div className="text-xs text-white/85">กรมสุขภาพจิต · ฟรี 24 ชั่วโมง</div>
+            <div className="text-xs text-white/85">ฟรี 24 ชม.</div>
           </div>
           <PhoneCall className="h-5 w-5 shrink-0" />
         </a>
@@ -82,7 +82,7 @@ export const CrisisUi: React.FC<CrisisUiProps> = ({
         >
           <div>
             <div className="text-sm font-semibold">การแพทย์ฉุกเฉิน 1669</div>
-            <div className="text-xs text-[#991B1B]/80">กรณีเร่งด่วนทางการแพทย์ 24 ชม.</div>
+            <div className="text-xs text-[#991B1B]/80">ฉุกเฉิน 24 ชม.</div>
           </div>
           <PhoneCall className="h-5 w-5 shrink-0" />
         </a>
@@ -99,21 +99,20 @@ export const CrisisUi: React.FC<CrisisUiProps> = ({
           <div>
             <div className="text-sm font-semibold">แจ้งเหตุด่วนเหตุร้าย 191</div>
             <div className={`text-xs ${otherHarm ? 'text-white/85' : 'text-[#4A5873]'}`}>
-              กรณีมีความเสี่ยงความรุนแรงหรืออันตรายต่อผู้อื่นในขณะนี้
+              กรณีมีความเสี่ยงอันตรายต่อตนเองหรือผู้อื่น
             </div>
           </div>
           <PhoneCall className="h-5 w-5 shrink-0" />
         </a>
       </div>
 
-      <div className="mt-6 border-t border-[#E8EDF7] pt-4 text-xs leading-relaxed text-[#4A5873]">
+      <div className="mt-5 border-t border-[#E8EDF7] pt-3.5 text-xs text-[#4A5873]">
         <p>
-          <strong>ข้อจำกัดสำคัญ:</strong> แอป KitArRai (คิดอะไร) ทำงานบนอุปกรณ์ของคุณเป็นหลัก ไม่ได้เฝ้าระวังแบบเรียลไทม์
-          และไม่สามารถแจ้งเหตุฉุกเฉินหรือส่งเจ้าหน้าที่แทนคุณได้ กรุณาโทรติดต่อหมายเลขข้างต้นหรือผู้ใกล้ชิดโดยตรง
+          * แอปนี้ไม่ได้เฝ้าระวังแบบเรียลไทม์ กรุณาโทรติดต่อหมายเลขข้างต้นโดยตรง
         </p>
       </div>
 
-      <div className="mt-5 flex flex-wrap items-center justify-end gap-3">
+      <div className="mt-4 flex flex-wrap items-center justify-end gap-3">
         {onResetSession && (
           <button
             type="button"
@@ -121,7 +120,7 @@ export const CrisisUi: React.FC<CrisisUiProps> = ({
             className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#DCE4F2] bg-white px-4 py-2 text-sm font-medium text-[#162033] hover:bg-[#F4F7FB]"
           >
             <HeartHandshake className="h-4 w-4 text-[#3B5BDB]" />
-            ฉันอยู่กับคนที่ปลอดภัยแล้ว · ล้างข้อความและเริ่มใหม่
+            ปลอดภัยแล้ว · เริ่มใหม่
           </button>
         )}
         {isModal && onClose && (

@@ -78,6 +78,7 @@ export function buildPlainTextSummary(entry: StoredReflectionEntry): string {
 
   return [
     '=== บันทึกสะท้อนความคิด KitArRai (คิดอะไร) ===',
+    'ลิขสิทธิ์จาก KitArRai-You (© KitArRai-You)',
     `วันที่บันทึก: ${dateStr}`,
     sourceLine,
     'หมายเหตุ: สรุปนี้จัดทำโดยผู้ใช้เพื่อช่วยเรียบเรียงความคิด ไม่ใช่เวชระเบียนหรือการวินิจฉัยโรค',
@@ -107,6 +108,9 @@ export function buildPlainTextSummary(entry: StoredReflectionEntry): string {
     '',
     '7. มุมมองสมดุล / บันทึกถึงผู้บำบัด / ก้าวเล็กๆ:',
     therapistNote,
+    '',
+    '---',
+    '© KitArRai-You · สงวนลิขสิทธิ์จาก KitArRai-You',
   ].join('\n');
 }
 
@@ -273,6 +277,7 @@ export function buildDiaryReportText(
   return [
     '====================================================',
     'KitArRai (คิดอะไร) — Thought Record Diary Report',
+    'ลิขสิทธิ์จาก KitArRai-You (© KitArRai-You)',
     periodTitle,
     `วันที่จัดทำรายงาน: ${generatedAt}`,
     `จำนวนบันทึกทั้งหมดในช่วงเวลานี้: ${summary.filtered.length} รายการ`,
@@ -285,6 +290,9 @@ export function buildDiaryReportText(
     '',
     '2. รายละเอียด Thought Record Diary ตามลำดับเวลา:',
     rowLines || 'ยังไม่มีบันทึกในช่วงเวลานี้',
+    '',
+    '====================================================',
+    '© KitArRai-You · ลิขสิทธิ์จาก KitArRai-You',
   ].join('\n');
 }
 
@@ -389,17 +397,17 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
       <div className="mx-auto max-w-3xl rounded-3xl border border-[#DCE4F2] bg-white p-8 text-center shadow-sm">
         <Lock className="mx-auto h-7 w-7 text-[#3B5BDB]" />
         <h2 className="font-play mt-3 text-lg font-bold text-[#162033]">
-          ยังไม่มีบันทึกใน Thought Record Diary ของคุณ
+          ยังไม่มีบันทึกใน Thought Record Diary
         </h2>
         <p className="mt-1.5 text-sm text-[#4A5873]">
-          เมื่อคุณบ่นหรือเล่าเรื่องที่คิดกับ KitArRai (คิดอะไร) แล้วกดบันทึก ระบบจะรวมเป็นสรุปรายวัน รายสัปดาห์ และรายเดือนให้ส่งออกเพื่อไปคุยกับผู้เชี่ยวชาญได้ทันที
+          บันทึกเรื่องที่คิดเพื่อสรุปรายวัน สัปดาห์ และเดือนสำหรับส่งต่อให้ผู้เชี่ยวชาญ
         </p>
         <button
           type="button"
           onClick={onStartNew}
           className="mt-5 min-h-[44px] rounded-xl bg-[#3B5BDB] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#2F4AC2]"
         >
-          เริ่มบันทึกแรกของคุณ
+          เริ่มบันทึกแรก
         </button>
       </div>
     );
@@ -413,13 +421,13 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
           <div>
             <div className="flex items-center gap-2 text-xs font-medium text-[#3B5BDB]">
               <BookOpen className="h-4 w-4" />
-              <span>Thought Record Diary (เข้ารหัสบนเครื่อง AES-GCM)</span>
+              <span>Thought Record Diary (เข้ารหัส AES-GCM)</span>
             </div>
             <h2 className="font-play mt-1 text-2xl font-bold text-[#162033]">
-              สรุปความคิดและความเครียดเพื่อไปคุยกับผู้เชี่ยวชาญ
+              สรุป Thought Record สำหรับผู้เชี่ยวชาญ
             </h2>
             <p className="mt-1 text-sm text-[#4A5873]">
-              เลือกดูสรุปแบบรายวัน รายสัปดาห์ หรือรายเดือน แล้วส่งออกเป็นรายงานไปพูดคุยกับแพทย์ นักจิตวิทยา หรือผู้ช่วยเหลือ
+              ดูสรุปรายวัน/สัปดาห์/เดือน และส่งออกเป็นไฟล์หรือ Gmail
             </p>
           </div>
 
@@ -667,6 +675,10 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
               </tbody>
             </table>
           </div>
+
+          <div className="hidden print-only border-t border-[#DCE4F2] pt-3 text-right text-xs font-medium text-[#4A5873]">
+            © KitArRai-You · ลิขสิทธิ์จาก KitArRai-You
+          </div>
         </div>
       )}
 
@@ -686,10 +698,10 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
                 </div>
                 <div>
                   <h3 id="gmail-confirm-title" className="font-play text-lg font-bold text-[#162033]">
-                    ยืนยันการส่งรายงานผ่าน Gmail
+                    ส่งรายงานผ่าน Gmail
                   </h3>
                   <p className="text-xs text-[#4A5873]">
-                    ตรวจสอบผู้รับและเนื้อหารายงานก่อนส่งออกด้วยบัญชี Gmail ของคุณ
+                    ตรวจสอบอีเมลผู้รับและเนื้อหาก่อนส่ง
                   </p>
                 </div>
               </div>

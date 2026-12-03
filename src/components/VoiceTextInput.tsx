@@ -496,12 +496,12 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
                     ? '2. ตอนนั้นรู้สึกอะไร และคิดอะไรขึ้นมาบ้าง?'
                     : '3. แล้วจัดการความคิดและอารมณ์นั้นไปแล้วยังไงบ้าง?'}
               </h2>
-              <p className="mt-1 text-xs sm:text-sm text-[#4A5873]">
+              <p className="mt-1 text-xs text-[#4A5873]">
                 {guidedStep === 1
-                  ? 'เล่าเหตุการณ์ที่เกิดขึ้นคร่าวๆ ได้เลย ระบบจะปิดบังชื่อบุคคลและข้อมูลส่วนตัวให้อัตโนมัติ'
+                  ? 'เล่าคร่าวๆ ระบบซ่อนชื่อให้อัตโนมัติ'
                   : guidedStep === 2
-                    ? 'บอกความรู้สึกที่มี (เช่น กังวล เศร้า โกรธ เต็ม 10 กี่คะแนน) และความคิดที่ผุดขึ้นมาในใจ (เชื่อกี่เปอร์เซ็นต์)'
-                    : 'เล่าว่าได้ทำอะไรลงไป พยายามรับมือแบบไหน หรือหากยังไม่ได้ทำอะไรก็พิมพ์บอกตามจริงได้เลย'}
+                    ? 'บอกอารมณ์ (/10) และความคิดที่ผุดขึ้น (%)'
+                    : 'บอกสิ่งที่ทำหรือรับมือไป (หรือพิมพ์ว่ายังไม่ได้ทำ)'}
               </p>
             </div>
 
@@ -658,13 +658,13 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
               <div className="max-w-md space-y-1.5">
                 <div className="inline-flex items-center gap-1.5 rounded-lg bg-white/85 px-2.5 py-1 text-[11px] font-semibold text-[#B45309] shadow-2xs">
                   <Sparkles className="h-3.5 w-3.5 text-[#C2410C]" />
-                  <span>พร้อมรับฟังทุกคำพูด คำบ่น และเรื่องที่วนในหัว</span>
+                  <span>พร้อมรับฟังอย่างปลอดภัย</span>
                 </div>
                 <h2 className="font-play text-xl sm:text-2xl font-bold leading-snug text-[#1E1B18]">
                   ตอนนี้คุณกำลังคิดอะไร เครียดอะไร บ่นกับเราได้นะ
                 </h2>
-                <p className="text-xs sm:text-sm leading-relaxed text-[#573B26]">
-                  ไม่ต้องเรียบเรียงให้สวยหรือเกรงใจใคร ระบายออกมาได้ทั้งเสียงพูดและตัวหนังสือ พื้นที่ตรงนี้เปิดรับฟังคุณอย่างปลอดภัย
+                <p className="text-xs sm:text-sm text-[#573B26]">
+                  พูดหรือพิมพ์ระบายได้เลย ไม่ต้องเรียบเรียงให้สวย
                 </p>
               </div>
 
@@ -796,12 +796,12 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
                 </h2>
               </>
             )}
-            <p className="text-xs sm:text-sm text-[#4A5873]">
-              เล่าออกมาได้เลยทั้งเสียงและข้อความ เราจะช่วยจัดระบบความคิดให้ และสรุปเป็นบันทึกประจำวันให้คุณไว้ดูหรือส่งต่อให้ผู้เชี่ยวชาญ (ปิดบังชื่อจริงให้อัตโนมัติและไม่เก็บไฟล์เสียง)
+            <p className="text-xs text-[#4A5873]">
+              ซ่อนชื่อจริงอัตโนมัติ · ไม่เก็บไฟล์เสียง
             </p>
           </div>
           <div className="text-xs text-[#52607A] tabular-nums shrink-0">
-            {text.length} / 4,000 ตัวอักษร
+            {text.length} / 4,000
           </div>
         </div>
 
@@ -838,10 +838,10 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
               </button>
               <div className="text-xs leading-snug">
                 <p className="font-semibold text-[#9A3412]">
-                  {isListeningOnDevice ? 'กำลังรับฟังเสียงของคุณอยู่...' : 'พูดระบายด้วยเสียง'}
+                  {isListeningOnDevice ? 'กำลังฟัง...' : 'พูดด้วยเสียง'}
                 </p>
                 <p className="text-[11px] text-[#785C45]">
-                  {isListeningOnDevice ? 'พูดจบแล้วแตะวงกลมเพื่อหยุด' : 'กดวงกลมแล้วเล่าได้เลย'}
+                  {isListeningOnDevice ? 'แตะเพื่อหยุด' : 'กดแล้วเล่าได้เลย'}
                 </p>
               </div>
             </div>
@@ -860,10 +860,10 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
                 <span className="text-[10px] font-bold leading-none">อัดเสียง</span>
               </button>
               <div className="text-xs leading-snug">
-                <p className="font-medium text-[#334155]">อัดเสียงสั้นๆ (สำรอง)</p>
+                <p className="font-medium text-[#334155]">อัดเสียง (สำรอง)</p>
                 {quota && (
                   <p className="text-[11px] text-[#64748B] tabular-nums">
-                    ใช้แล้ว {quota.cloudSttUsedToday}/{quota.cloudSttDailyLimit} ครั้ง
+                    {quota.cloudSttUsedToday}/{quota.cloudSttDailyLimit} ครั้ง
                   </p>
                 )}
               </div>
@@ -880,40 +880,38 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
                 <span className="text-[10px] font-bold leading-none">หยุดอัด</span>
               </button>
               <span className="text-xs font-semibold text-[#B91C1C]">
-                กำลังอัดเสียง... แตะเพื่อถอดความทันที
+                กำลังอัดเสียง... แตะเพื่อถอดความ
               </span>
             </div>
           )}
 
           {isTranscribingCloud && (
             <span className="text-sm font-medium text-[#3B5BDB]">
-              กำลังถอดความเสียงและลบไฟล์ชั่วคราว...
+              กำลังถอดความเสียง...
             </span>
           )}
         </div>
 
         {/* Pre-flight Zero-Retention Notice for Cloud STT Fallback */}
         {showCloudSttNotice && !isRecordingFallback && (
-          <div className="mt-3 rounded-2xl border border-[#DCE4F2] bg-[#F8FAFD] p-4 text-sm text-[#162033]">
-            <p className="font-medium">แจ้งเตือนก่อนใช้การถอดความบน Cloud (Zero Audio Retention)</p>
-            <p className="mt-1 text-xs leading-relaxed text-[#4A5873]">
-              ใช้เฉพาะกรณีไมโครโฟนบนเบราว์เซอร์ไม่รองรับ เสียงจะถูกส่งไปถอดความชั่วคราวและลบทิ้งจากหน่วยความจำทันทีโดยไม่จัดเก็บ
-              (จำกัด {quota?.cloudSttDailyLimit ?? 5} ครั้ง/วัน)
+          <div className="mt-3 rounded-2xl border border-[#DCE4F2] bg-[#F8FAFD] p-3.5 text-sm text-[#162033]">
+            <p className="text-xs font-medium">
+              ถอดความชั่วคราวแล้วลบทิ้งทันที ไม่เก็บไฟล์เสียง ({quota?.cloudSttDailyLimit ?? 5} ครั้ง/วัน)
             </p>
-            <div className="mt-3 flex flex-wrap gap-2">
+            <div className="mt-2.5 flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={startCloudFallbackRecording}
-                className="min-h-[40px] rounded-xl bg-[#3B5BDB] px-4 py-2 text-xs font-medium text-white hover:bg-[#2F4AC2]"
+                className="min-h-[38px] rounded-xl bg-[#3B5BDB] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#2F4AC2]"
               >
-                รับทราบ และเริ่มอัดเสียง
+                เริ่มอัดเสียง
               </button>
               <button
                 type="button"
                 onClick={() => setShowCloudSttNotice(false)}
-                className="min-h-[40px] rounded-xl border border-[#DCE4F2] bg-white px-4 py-2 text-xs font-medium text-[#334155] hover:bg-[#F4F7FB]"
+                className="min-h-[38px] rounded-xl border border-[#DCE4F2] bg-white px-3.5 py-1.5 text-xs font-medium text-[#334155] hover:bg-[#F4F7FB]"
               >
-                ยกเลิก · พิมพ์ข้อความแทน
+                ยกเลิก
               </button>
             </div>
           </div>
@@ -941,7 +939,7 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
               onSttConfidenceChange(null);
             }
           }}
-          placeholder="บ่นหรือเล่าออกมาได้เลย... วันนี้เจอเหตุการณ์อะไรมา กำลังคิดวนเรื่องไหน หรือรู้สึกอย่างไรในใจและร่างกาย"
+          placeholder="เล่าเหตุการณ์ ความคิด ความรู้สึก หรืออาการทางกายออกมาได้เลย..."
           className="mt-4 w-full rounded-2xl border border-[#E6C7A8] bg-[#FFFBF6] p-4 text-[15px] leading-relaxed text-[#162033] placeholder:text-[#785C45] focus:border-[#D97706] focus:bg-white focus:outline-none"
         />
 
@@ -950,10 +948,8 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
           <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-[#0F766E]">
             <ShieldCheck className="h-4 w-4 shrink-0" />
             <span>
-              ระบบปิดบังข้อมูลส่วนตัวอัตโนมัติพร้อมทำงานทันที
-              {autoDeidPreviewCount > 0
-                ? ` (ตรวจพบข้อมูลที่กำลังจะซ่อนให้อัตโนมัติ ${autoDeidPreviewCount} รายการ เช่น ชื่อ/เบอร์โทร/สถานที่)`
-                : ' (ยังไม่พบชื่อหรือข้อมูลระบุตัวตนในข้อความนี้)'}
+              ซ่อนข้อมูลส่วนตัวอัตโนมัติ
+              {autoDeidPreviewCount > 0 ? ` (${autoDeidPreviewCount} จุด)` : ''}
             </span>
           </div>
         )}
@@ -980,19 +976,19 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
         )}
 
         {safetyResult && safetyResult.level === 2 && (
-          <div className="mt-4 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-4 text-sm text-[#92400E]">
-            <p className="font-semibold">โหมดดูแลความปลอดภัยระดับกลาง (Safety Gate ระดับ 2)</p>
+          <div className="mt-4 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-3.5 text-sm text-[#92400E]">
+            <p className="font-semibold">โหมดดูแลความปลอดภัยระดับกลาง</p>
             <p className="mt-1 text-xs leading-relaxed">{safetyResult.guidanceMessage}</p>
-            <p className="mt-2 text-xs">
-              คุณยังสามารถเรียบเรียงความคิดแบบสั้นและสงบต่อได้ (ระบบจะปิดภาพและงดคำถามเจาะลึก) หรือโทรพูดคุยกับสายด่วน{' '}
+            <p className="mt-1.5 text-xs">
+              โทรปรึกษาสายด่วน{' '}
               <a href="tel:1323" className="font-semibold underline">
                 1323
               </a>{' '}
-              และคนใกล้ชิดที่ไว้ใจได้เสมอ
+              ได้ตลอด 24 ชม.
             </p>
             {safetyResult.repeatedModerateTrend && (
-              <p className="mt-2 border-t border-[#FDE68A] pt-2 text-xs font-medium">
-                สังเกตว่าช่วงสัปดาห์นี้คุณมีความรู้สึกหนักใจในระดับนี้ซ้ำกันหลายครั้ง หากสะดวกอยากชวนลองพูดคุยกับแพทย์ นักจิตวิทยา หรือสายด่วน 1323 เพื่อรับการดูแลที่ใกล้ชิดขึ้นนะ
+              <p className="mt-1.5 border-t border-[#FDE68A] pt-1.5 text-xs font-medium">
+                สัปดาห์นี้พบความหนักใจระดับนี้หลายครั้ง แนะนำลองคุยกับผู้เชี่ยวชาญหรือสายด่วน 1323 นะ
               </p>
             )}
           </div>
@@ -1077,8 +1073,8 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
               <h3 className="font-play mt-1 text-sm font-bold leading-snug text-[#162033]">
                 หากไม่รู้ว่าจะเริ่มเล่ายังไง ให้กดปุ่มนี้
               </h3>
-              <p className="mt-1 text-[11px] leading-relaxed text-[#4A5873]">
-                ชวนคุยทีละคำถามสั้นๆ แล้วเรียบเรียงความคิดให้ทันที
+              <p className="mt-0.5 text-[11px] text-[#4A5873]">
+                ตอบคำถามสั้นๆ 3 ข้อ แล้วสรุปให้ทันที
               </p>
             </div>
 
@@ -1108,18 +1104,14 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
               <ClipboardPenLine className="h-4 w-4" />
             </div>
             <div>
-              <span className="text-[11px] font-semibold text-[#0F766E]">
-                บันทึกตรงลงแบบฟอร์มผู้บำบัด
-              </span>
               <h3 className="font-play text-sm font-bold leading-snug text-[#162033]">
                 บันทึก Thought Record โดยตรง
               </h3>
+              <p className="text-[11px] text-[#4A5873]">
+                บันทึกต่อท้ายแบบฟอร์มผู้บำบัดทันที
+              </p>
             </div>
           </div>
-
-          <p className="mt-1.5 text-[11px] leading-relaxed text-[#4A5873]">
-            กรอกเฉพาะข้อที่ต้องการ ระบบจะบันทึกต่อที่ <strong>ท้ายสุดของแบบฟอร์ม</strong> ให้ผู้บำบัดทันที
-          </p>
 
           <form onSubmit={handleSubmitDirectThoughtRecord} className="mt-3 flex flex-1 flex-col space-y-2.5">
             <div>

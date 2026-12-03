@@ -62,6 +62,7 @@ interface CbtCycleSvgProps {
   visualError?: string | null;
   onRegenerateVisual?: () => void;
   belowDiagramExtra?: React.ReactNode;
+  rightEditorActions?: React.ReactNode;
   rightSidebarExtra?: React.ReactNode;
 }
 
@@ -135,6 +136,7 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
   visualError = null,
   onRegenerateVisual,
   belowDiagramExtra,
+  rightEditorActions,
   rightSidebarExtra,
 }) => {
   const [selectedNode, setSelectedNode] = useState<CycleNodeKey>('automatic_thoughts');
@@ -413,9 +415,9 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
           <div className="rounded-3xl border border-[#DCE4F2] bg-white p-5 sm:p-6 shadow-sm">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-play text-base font-bold text-[#162033]">
-              แผนภาพเชื่อมโยงความคิด อคติทางความคิด อารมณ์ ร่างกาย และการกระทำ
+              แผนภาพความคิดและอารมณ์
             </h3>
-            <span className="text-xs text-[#4A5873]">แตะที่แต่ละกล่องเพื่อแก้ไข</span>
+            <span className="text-xs text-[#4A5873]">แตะที่กล่องเพื่อแก้ไข</span>
           </div>
 
           <div className="w-full overflow-x-auto">
@@ -622,7 +624,7 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
               <div className="flex items-center gap-2">
                 <Brain className="h-4 w-4 text-[#BE123C]" />
                 <h4 className="font-play text-sm font-bold text-[#162033]">
-                  อคติทางความคิด (Cognitive Biases) ที่สังเกตได้จากเรื่องนี้
+                  อคติทางความคิดที่สังเกตได้
                 </h4>
               </div>
               <button
@@ -635,8 +637,8 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
             </div>
 
             {biases.length === 0 ? (
-              <p className="mt-2 text-xs text-[#4A5873]">
-                ยังไม่พบรูปแบบอคติทางความคิดเด่นชัดในข้อความนี้ หรือคุณสามารถกด &ldquo;แก้ไข / เพิ่มเอง&rdquo; เพื่อสำรวจรูปแบบความคิดที่ใช้บ่อยได้
+              <p className="mt-1.5 text-xs text-[#4A5873]">
+                ยังไม่พบเด่นชัด (กด &ldquo;แก้ไข / เพิ่มเอง&rdquo; เพื่อเลือกเพิ่มได้)
               </p>
             ) : (
               <div className="mt-2.5 space-y-2">
@@ -671,13 +673,11 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
               className="inline-flex items-center gap-1.5 text-xs font-medium text-[#3B5BDB] hover:underline"
             >
               {showLearnMore ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-              เรียนรู้เพิ่มเติมเกี่ยวกับหลักการของแผนภาพและอคติทางความคิด
+              หลักการ 5-Part CBT & อคติทางความคิด
             </button>
             {showLearnMore && (
               <p className="mt-2 text-xs leading-relaxed text-[#4A5873]">
-                แผนภาพนี้อ้างอิงจากแนวคิด <strong>CBT 5-Part Model</strong> ที่มองว่าสถานการณ์ ความคิด อารมณ์ อาการทางกาย
-                และพฤติกรรมเชื่อมโยงถึงกัน ส่วน <strong>อคติทางความคิด (Cognitive Biases)</strong> ไม่ใช่ความผิดพลาดของตัวคุณ
-                แต่เป็น &ldquo;ทางลัดการคิดอัตโนมัติ&rdquo; ที่สมองสร้างขึ้นเวลาเครียด การรู้ทันชื่อของมันช่วยให้ใจถอยออกมาสังเกตได้ง่ายขึ้น
+                <strong>5-Part CBT</strong> มองว่าเหตุการณ์ ความคิด อารมณ์ กาย และพฤติกรรมเชื่อมโยงกัน ส่วน <strong>อคติทางความคิด</strong> คือทางลัดอัตโนมัติของสมองเวลาเครียด การรู้ชื่อช่วยให้ถอยออกมาสังเกตใจได้ง่ายขึ้น
               </p>
             )}
           </div>
@@ -717,11 +717,11 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
             {selectedNode === 'emotions' ? (
               <div className="space-y-4">
                 <p className="text-xs text-[#4A5873]">
-                  ระบุความรู้สึกที่มีจริงและให้คะแนน 0–10 (เต็ม 10) ได้ตามความรู้สึกของคุณ
+                  ให้คะแนนความรู้สึก 0–10 ตามจริง
                 </p>
                 {reflection.emotions.length === 0 ? (
                   <p className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-3 text-xs text-[#92400E]">
-                    ยังไม่ได้ระบุอารมณ์ในบันทึกนี้ คุณสามารถเพิ่มความรู้สึกด้านล่างได้เลย
+                    ยังไม่ได้ระบุอารมณ์ เพิ่มได้ด้านล่าง
                   </p>
                 ) : (
                   reflection.emotions.map((em, idx) => {
@@ -791,8 +791,8 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
               </div>
             ) : selectedNode === 'cognitive_biases' ? (
               <div className="space-y-4">
-                <p className="text-xs leading-relaxed text-[#4A5873]">
-                  อคติทางความคิดเป็นเพียง &ldquo;ข้อสมมติฐาน&rdquo; ว่าสมองอาจกำลังมองผ่านเลนส์ใดอยู่ คุณแก้ไข ลบออก หรือเพิ่มรูปแบบที่ตรงกับตัวเองได้เลย
+                <p className="text-xs text-[#4A5873]">
+                  แก้ไข ลบ หรือเพิ่มอคติทางความคิดที่ตรงกับเรื่องนี้ได้ตามต้องการ
                 </p>
 
                 {biases.map((bias, idx) => (
@@ -915,6 +915,8 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
             </div>
           </div>
 
+          {rightEditorActions}
+
           {rightSidebarExtra}
         </div>
       </div>
@@ -926,13 +928,13 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
             <div className="flex flex-wrap items-center gap-2 text-xs text-[#4A5873]">
               <span className="inline-flex items-center gap-1 font-medium text-[#0F766E]">
                 <ShieldCheck className="h-3.5 w-3.5" />
-                ปิดบังตัวตนอัตโนมัติก่อนวิเคราะห์ {autoMaskedCount} รายการ
+                ซ่อนข้อมูลส่วนตัว {autoMaskedCount} จุด
               </span>
               <span aria-hidden="true">·</span>
-              <span>สกัดเฉพาะสิ่งที่คุณเล่าจริง (ไม่แต่งเติมเพิ่มเอง)</span>
+              <span>สกัดเฉพาะเรื่องที่เล่าจริง</span>
             </div>
-            <h2 className="font-play mt-1.5 text-xl font-bold text-[#162033]">
-              KitArRai เรียบเรียงความคิดจากเรื่องราวของคุณ
+            <h2 className="font-play mt-1 text-xl font-bold text-[#162033]">
+              สรุปความคิดของคุณ
             </h2>
           </div>
 
@@ -982,13 +984,10 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                 <HelpCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#B45309]" />
                 <div>
                   <h3 className="font-play text-base font-bold text-[#162033]">
-                    มีข้อมูลบางส่วนใน 5-Part CBT ที่ยังไม่ได้ระบุ — คุณอยากบันทึกเพิ่มเติมไหม?
+                    ยังมีบางข้อที่เว้นว่าง — อยากเติมเพิ่มไหม?
                   </h3>
-                  <p className="mt-1 text-xs leading-relaxed text-[#78350F]">
-                    ระบบไม่แต่งเติมข้อมูลแทนคุณ ส่วนที่ยังว่างอยู่ตอนนี้: {missingSummaryLabels.join(' · ')}
-                  </p>
-                  <p className="mt-1 text-xs text-[#4A5873]">
-                    หากอยากเติมให้ครบ คุณสามารถเลือก <strong>พิมพ์กรอกเพิ่ม</strong> หรือ <strong>พูดบันทึกเพิ่ม</strong> ได้เลย
+                  <p className="mt-1 text-xs text-[#78350F]">
+                    ยังว่าง: {missingSummaryLabels.join(' · ')}
                   </p>
                 </div>
               </div>
@@ -1000,14 +999,14 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                   className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#D97706] px-4 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-[#B45309]"
                 >
                   <Mic className="h-4 w-4" />
-                  อยากบันทึกเพิ่ม (กรอก / พูด)
+                  เติมเพิ่ม (พิมพ์ / พูด)
                 </button>
                 <button
                   type="button"
                   onClick={() => setWantsToAddMissing('no')}
                   className="inline-flex min-h-[42px] items-center justify-center rounded-xl border border-[#FDE68A] bg-white px-4 py-2 text-xs font-medium text-[#78350F] hover:bg-[#FEF3C7]"
                 >
-                  ยังไม่ต้องการ / ข้ามไว้ก่อน
+                  ข้ามไปก่อน
                 </button>
               </div>
             </div>
@@ -1016,14 +1015,14 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
           {wantsToAddMissing === 'no' && (
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-xs text-[#78350F]">
-                ข้ามการบันทึกข้อมูลที่ยังไม่ได้ระบุไว้ก่อน (ส่วนที่ยังว่างจะแสดงเป็น “ยังไม่ระบุ”)
+                ข้ามส่วนที่เว้นว่างไว้ก่อน
               </p>
               <button
                 type="button"
                 onClick={() => setWantsToAddMissing('yes')}
                 className="self-start text-xs font-semibold text-[#B45309] underline underline-offset-4 hover:text-[#92400E] sm:self-auto"
               >
-                เปลี่ยนใจ · เปิดบันทึกข้อมูลที่ขาดเพิ่ม
+                เปิดเติมข้อมูลเพิ่ม
               </button>
             </div>
           )}
@@ -1035,11 +1034,8 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                   <HelpCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#B45309]" />
                   <div>
                     <h3 className="font-play text-base font-bold text-[#162033]">
-                      เติมข้อมูลที่ยังขาดใน 5-Part CBT (พิมพ์กรอกเพิ่ม หรือกดปุ่มไมโครโฟนเพื่อพูดบันทึกเพิ่ม)
+                      เติมข้อมูลที่เว้นว่าง (พิมพ์หรือพูดเพิ่ม)
                     </h3>
-                    <p className="mt-0.5 text-xs text-[#78350F]">
-                      เติมเฉพาะข้อที่คุณสะดวกได้เลย หรือกดหยุดไว้ก่อนเมื่อพูดเสร็จแล้วกดบันทึกข้อนั้นๆ
-                    </p>
                   </div>
                 </div>
                 <button
@@ -1050,7 +1046,7 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                   }}
                   className="self-start rounded-xl border border-[#FDE68A] bg-white px-3 py-1.5 text-xs font-medium text-[#78350F] hover:bg-[#FEF3C7] shrink-0"
                 >
-                  พับเก็บไว้ก่อน
+                  พับเก็บ
                 </button>
               </div>
 

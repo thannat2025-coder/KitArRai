@@ -16,6 +16,7 @@ import {
 import type { ConsentSettings, LocalPrivacyStats, QuotaStatus } from '../types/cbt';
 import { getLocalStorageInspection } from '../lib/cryptoStorage';
 import type { GoogleUserSummary } from '../lib/googleAuth';
+import { authorizeAndWarmupDeviceGemini } from '../lib/deviceGemini';
 import { GoogleSignInButton } from './GoogleSignInButton';
 import { PWAInstallButton } from './PWAControls';
 
@@ -41,33 +42,29 @@ const APP_FEATURES: {
   icon: React.ReactNode;
 }[] = [
   {
-    title: 'บ่นและเล่าได้หลายรูปแบบ ทั้งพิมพ์ พูด หรือถามทีละขั้น',
-    description:
-      'พิมพ์ระบาย พูดด้วยเสียงภาษาไทย หรือกดโหมด “หากไม่รู้ว่าจะเริ่มเล่ายังไง” ให้แอปช่วยถามนำทีละ 3 ขั้นตอน พร้อมช่วยปิดบังชื่อบุคคลและเบอร์โทรบนเครื่องให้อัตโนมัติก่อนจัดระบบความคิด',
+    title: 'เล่าได้ทั้งพิมพ์ พูด หรือถามนำ 3 ขั้น',
+    description: 'ระบายได้ทันที ซ่อนชื่อและเบอร์โทรอัตโนมัติบนเครื่อง',
     accentBg: 'bg-[#EEF4FF]',
     accentText: 'text-[#2B4ACB]',
     icon: <Mic className="h-5 w-5" />,
   },
   {
-    title: 'ภาพตามธีมเรื่อง & แผนภาพความคิด 5-Part CBT + อคติทางความคิด',
-    description:
-      'เปลี่ยนเรื่องที่สับสนให้เห็นเป็นภาพบรรยากาศตามเรื่องที่เล่า พร้อมแผนภาพเชื่อมโยงสถานการณ์ ความคิด อารมณ์ อาการทางกาย พฤติกรรม และเลนส์อคติทางความคิด โดยไม่แต่งเติมข้อมูลที่ไม่ได้เล่า',
+    title: 'ภาพตามธีม & แผนภาพ 5-Part CBT',
+    description: 'แยกเหตุการณ์ ความคิด อคติ อารมณ์ กาย และพฤติกรรม โดยไม่แต่งเติม',
     accentBg: 'bg-[#FFF1F2]',
     accentText: 'text-[#BE123C]',
     icon: <Compass className="h-5 w-5" />,
   },
   {
-    title: 'ลูกบอลสุ่มพื้นที่ปลอดภัย & การฝึกผ่อนคลายรับสิทธิ์เพิ่ม',
-    description:
-      'สุ่มภาพพื้นที่ปลอดภัยขนาดใหญ่พร้อมข้อความให้กำลังใจตามสถานการณ์ที่เผชิญ และเลือกฝึกหายใจ 4-2-6 หรือรับรู้ร่างกายทีละประโยคเพื่อรับสิทธิ์สุ่มลูกบอลเพิ่มได้เรื่อยๆ',
+    title: 'ลูกบอลพื้นที่ปลอดภัย & ฝึกพักใจ',
+    description: 'สุ่มภาพพักใจ ฝึกหายใจ 4-2-6 และรับรู้ร่างกายเพื่อสุ่มเพิ่ม',
     accentBg: 'bg-[#ECFDF5]',
     accentText: 'text-[#0F766E]',
     icon: <Sparkles className="h-5 w-5" />,
   },
   {
-    title: 'Thought Record Diary & ส่งออกคุยกับผู้เชี่ยวชาญ',
-    description:
-      'รวบรวมบันทึกแบบเข้ารหัสบนเครื่อง สรุปแนวโน้มความเครียดและอารมณ์รายวัน รายสัปดาห์ และรายเดือน ส่งออกเป็นไฟล์ .TXT, PDF หรือส่งเข้า Gmail ได้ทันที',
+    title: 'Thought Record Diary & ส่งออก',
+    description: 'สรุปรายวัน/สัปดาห์/เดือน ส่งออก .TXT, PDF หรือ Gmail',
     accentBg: 'bg-[#FFFBEB]',
     accentText: 'text-[#B45309]',
     icon: <BookOpen className="h-5 w-5" />,
@@ -81,33 +78,28 @@ const USAGE_STEPS: {
 }[] = [
   {
     step: '1',
-    title: 'ลงทะเบียนและยินยอมเริ่มใช้งาน',
-    detail:
-      'เปิดแอปหน้าแรก คุณสามารถเลือกเชื่อมต่อบัญชี Gmail ส่วนตัว (ผ่าน Google Sign-In เพื่อใช้ส่งรายงานเข้าอีเมลได้สะดวก หรือใช้งานแบบส่วนตัวบนเครื่องโดยไม่เชื่อมต่อก็ได้) ยืนยันอายุ 18 ปีขึ้นไป และกดเริ่มใช้งาน',
+    title: 'ยินยอมและเชื่อมต่อ Gmail (ไม่บังคับ)',
+    detail: 'ยืนยันอายุ 18+ และเลือกเชื่อมต่อ Gmail สำหรับส่งอีเมล หรือใช้งานบนเครื่องทันที',
   },
   {
     step: '2',
-    title: 'เล่าเรื่องที่คิดหรือสิ่งที่กำลังเครียด',
-    detail:
-      'เลือกพิมพ์เล่า พูดด้วยเสียงภาษาไทย หรือกดปุ่ม “หากไม่รู้ว่าจะเริ่มเล่ายังไง ให้กดปุ่มนี้” เพื่อตอบคำถามนำทีละข้อ (วันนี้เจออะไร → รู้สึก/คิดอะไร → จัดการไปยังไงบ้าง) แล้วกด “เรียบเรียงความคิดทันที”',
+    title: 'พิมพ์ พูด หรือเลือกตัวช่วยเริ่มเล่า',
+    detail: 'เล่าเรื่องที่คิด หรือกด "เริ่มเล่าทีละคำถาม" แล้วกดปุ่มเรียบเรียงความคิด',
   },
   {
     step: '3',
-    title: 'ดูแผนภาพความคิดและเติมส่วนที่ต้องการเพิ่ม',
-    detail:
-      'ชมภาพประกอบตามธีมเรื่องที่เล่า แผนภาพเชื่อมโยง 5-Part CBT และอคติทางความคิด (Cognitive Biases) หากมีส่วนใดที่ยังไม่ได้ระบุ (เช่น คะแนนความรู้สึกเต็ม 10 หรือระดับความเชื่อในความคิดเต็ม 100%) แอปจะถามก่อนว่าอยากบันทึกเพิ่มหรือไม่ แล้วจึงให้พิมพ์หรือพูดบันทึกเพิ่มได้ทันที',
+    title: 'ดูแผนภาพและปรับแก้ได้เอง',
+    detail: 'แก้ไขข้อความ คะแนนอารมณ์ (/10) หรือเติมข้อที่เว้นว่างได้ตามจริง',
   },
   {
     step: '4',
-    title: 'สุ่มลูกบอลพื้นที่ปลอดภัย & ฝึกผ่อนคลายใจ',
-    detail:
-      'กดสุ่มลูกบอลพื้นที่ปลอดภัยด้านบนเพื่อเปิดภาพพักใจขนาดใหญ่พร้อมคำพูดให้กำลังใจ และสามารถเลือกฝึกหายใจหรือรับรู้ร่างกายต่อเพื่อพักใจและรับสิทธิ์สุ่มเพิ่มทีละ +1 ครั้ง',
+    title: 'สุ่มพื้นที่ปลอดภัย & ฝึกหายใจ',
+    detail: 'กดสุ่มภาพพักใจ หรือฝึกหายใจ/รับรู้ร่างกายเพื่อรับสิทธิ์สุ่มเพิ่ม +1',
   },
   {
     step: '5',
-    title: 'บันทึกเป็น Thought Record Diary และ Export ออกไปใช้งาน',
-    detail:
-      'กด “บันทึกแบบเข้ารหัสบนเครื่อง” เพื่อเก็บลง Thought Record Diary จากนั้นไปที่แท็บ Thought Record เลือกดูสรุปรายวัน รายสัปดาห์ หรือรายเดือน แล้วกดส่งออกเป็นไฟล์ .TXT, พิมพ์ / บันทึก PDF หรือส่งสรุปเข้า Gmail เพื่อนำไปพูดคุยกับแพทย์ นักจิตวิทยา หรือผู้ช่วยเหลือได้ทันที',
+    title: 'บันทึกและส่งออก Thought Record',
+    detail: 'กดบันทึกเข้ารหัสบนเครื่อง แล้วส่งออก .TXT, PDF หรือส่ง Gmail ไปคุยกับผู้เชี่ยวชาญ',
   },
 ];
 
@@ -141,10 +133,10 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="font-play text-xl font-bold text-[#162033]">
-            ข้อมูลเกี่ยวกับแอป KitArRai (คิดอะไร)
+            เกี่ยวกับ KitArRai (คิดอะไร)
           </h2>
           <p className="text-sm text-[#4A5873]">
-            รู้จักผู้พัฒนา วิธีใช้งานตั้งแต่เริ่มต้นจนถึงการส่งออก และจัดการความเป็นส่วนตัวของคุณได้ในหน้าเดียว
+            ผู้พัฒนา วิธีใช้งาน และตั้งค่าความเป็นส่วนตัว
           </p>
         </div>
 
@@ -158,7 +150,7 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
                 : 'text-[#4A5873] hover:text-[#162033]'
             }`}
           >
-            ข้อมูลเกี่ยวกับแอป & วิธีใช้
+            วิธีใช้ & ผู้พัฒนา
           </button>
           <button
             type="button"
@@ -169,7 +161,7 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
                 : 'text-[#4A5873] hover:text-[#162033]'
             }`}
           >
-            ตั้งค่าส่วนตัว & บัญชี Gmail
+            ความเป็นส่วนตัว & Gmail
           </button>
         </div>
       </div>
@@ -179,18 +171,12 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
           {/* Developer Credit & App Mission */}
           <section className="rounded-3xl border border-[#DCE4F2] bg-white p-6 sm:p-7 shadow-sm">
             <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
-              <div className="space-y-2.5">
-                <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#EEF4FF] px-3 py-1 text-xs font-semibold text-[#2B4ACB]">
-                  <Sparkles className="h-3.5 w-3.5" />
-                  เพื่อนช่วยจัดระบบความคิดเพื่อการดูแลใจเบื้องต้น
-                </span>
+              <div className="space-y-2">
                 <h3 className="font-play text-xl font-bold text-[#162033]">
-                  “ตอนนี้คุณกำลังคิดอะไร เครียดอะไร บ่นกับเราได้ เราช่วยจัดระบบความคิดให้คุณ”
+                  ช่วยจัดระบบความคิดและเก็บเป็น Thought Record Diary
                 </h3>
-                <p className="text-sm leading-relaxed text-[#334155]">
-                  <strong>KitArRai (คิดอะไร)</strong> ออกแบบมาเพื่อให้คุณได้ระบายความอึดอัดใจอย่างปลอดภัย
-                  เปลี่ยนเรื่องที่คิดวนในหัวให้กลายเป็นแผนภาพความคิดที่เข้าใจง่าย และรวบรวมเป็น{' '}
-                  <strong>Thought Record Diary</strong> สำหรับนำไปพูดคุยกับผู้เชี่ยวชาญหรือผู้ช่วยเหลือได้อย่างตรงจุดมากขึ้น
+                <p className="text-sm text-[#4A5873]">
+                  ระบายได้ทั้งเสียงและข้อความเพื่อนำไปคุยกับผู้เชี่ยวชาญได้ตรงจุดขึ้น
                 </p>
               </div>
               <div className="shrink-0">
@@ -204,12 +190,12 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
                   <UserCheck className="h-5 w-5" />
                 </div>
                 <div>
-                  <div className="text-xs font-semibold text-[#2B4ACB]">ผู้พัฒนาแอปพลิเคชัน (Developer)</div>
+                  <div className="text-xs font-semibold text-[#2B4ACB]">ผู้พัฒนา (Developer)</div>
                   <p className="font-play mt-0.5 text-base font-bold text-[#162033]">
                     นพ.ธันวรุจน์ บูรณสุขสกุล / Thanvaruj Booranasuksakul,MD.,MSc.
                   </p>
-                  <p className="mt-1 text-xs leading-relaxed text-[#4A5873]">
-                    หมายเหตุ: แอปนี้เป็นเครื่องมือช่วยสะท้อนความคิดด้วยตนเองเพื่อการดูแลใจเบื้องต้น ไม่ใช่การวินิจฉัยโรคหรือการรักษาทางการแพทย์
+                  <p className="mt-1 text-xs text-[#4A5873]">
+                    เครื่องมือช่วยสะท้อนความคิดด้วยตนเอง ไม่ใช่การวินิจฉัยหรือการรักษาทางการแพทย์
                   </p>
                 </div>
               </div>
@@ -219,11 +205,8 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
           {/* Key Motivating Functions */}
           <section className="rounded-3xl border border-[#DCE4F2] bg-white p-6 sm:p-7 shadow-sm">
             <h3 className="font-play text-lg font-bold text-[#162033]">
-              ฟังก์ชันหลักของ KitArRai ที่ช่วยให้คุณเข้าใจใจตัวเองมากขึ้น
+              ฟังก์ชันหลัก
             </h3>
-            <p className="mt-1 text-xs text-[#4A5873]">
-              ทุกฟังก์ชันถูกออกแบบให้ใช้งานง่าย เป็นส่วนตัว และช่วยเตรียมข้อมูลที่มีคุณค่าเมื่อต้องไปปรึกษาผู้เชี่ยวชาญ
-            </p>
 
             <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
               {APP_FEATURES.map((feat) => (
@@ -254,12 +237,9 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
             <div className="flex items-center gap-2.5">
               <FileDown className="h-5 w-5 text-[#3B5BDB]" />
               <h3 className="font-play text-lg font-bold text-[#162033]">
-                ขั้นตอนการใช้งานตั้งแต่ลงทะเบียนจนถึงการ Export ออกไปใช้
+                วิธีใช้งาน 5 ขั้นตอน
               </h3>
             </div>
-            <p className="mt-1 text-xs text-[#4A5873]">
-              เริ่มต้นได้ภายในไม่กี่วินาทีและส่งออกบันทึกไปใช้งานต่อได้สะดวก
-            </p>
 
             <ol className="mt-5 space-y-3.5">
               {USAGE_STEPS.map((item) => (
@@ -287,21 +267,18 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
                 <Lock className="h-5 w-5 text-[#3B5BDB]" />
                 <h3 className="font-play text-base font-bold">1. ข้อมูลที่เก็บไว้เฉพาะในเครื่องของคุณ</h3>
               </div>
-              <ul className="mt-4 space-y-2.5 text-sm text-[#334155]">
+              <ul className="mt-4 space-y-2 text-xs text-[#334155]">
                 <li>
-                  <strong>บันทึกสะท้อนความคิด:</strong> เข้ารหัสด้วย AES-GCM 256-bit บนเบราว์เซอร์ของคุณเอง
-                  <div className="mt-0.5 text-xs text-[#64748B] tabular-nums">
-                    ขนาดข้อมูลที่เข้ารหัสปัจจุบัน: {inspection.encryptedByteSize.toLocaleString()} bytes
-                  </div>
+                  <strong>บันทึก:</strong> เข้ารหัส AES-GCM บนเครื่อง ({inspection.encryptedByteSize.toLocaleString()} bytes)
                 </li>
                 <li>
-                  <strong>ตารางจับคู่ชื่อจริง:</strong> อยู่ในหน่วยความจำชั่วคราว (RAM) ระหว่างเปิดหน้าจอ ปิดแท็บเมื่อไรหายทันที
+                  <strong>ชื่อจริง:</strong> อยู่ใน RAM ชั่วคราว ปิดหน้าจอแล้วหายทันที
                 </li>
                 <li>
-                  <strong>ไฟล์เสียงพูด:</strong> ไม่จัดเก็บถาวร ลบจากหน่วยความจำทันทีหลังถอดความเสร็จ
+                  <strong>เสียงพูด:</strong> ไม่จัดเก็บ ลบทันทีหลังถอดความ
                 </li>
-                <li>
-                  <strong>สถิติการใช้งานบนเครื่อง:</strong> นับเฉพาะตัวเลข (รวม {stats.totalSessions} เซสชัน, ปรับแก้ {stats.editCount} ครั้ง)
+                <li className="tabular-nums">
+                  <strong>สถิติบนเครื่อง:</strong> {stats.totalSessions} เซสชัน · แก้ไข {stats.editCount} ครั้ง
                 </li>
               </ul>
             </div>
@@ -309,20 +286,20 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
             <div className="rounded-3xl border border-[#DCE4F2] bg-white p-6 shadow-sm">
               <div className="flex items-center gap-2.5 text-[#162033]">
                 <Server className="h-5 w-5 text-[#0F766E]" />
-                <h3 className="font-play text-base font-bold">2. การประมวลผลข้อความ & โควตาใช้งานรายวัน</h3>
+                <h3 className="font-play text-base font-bold">2. การประมวลผล & โควตา</h3>
               </div>
-              <ul className="mt-4 space-y-2.5 text-sm text-[#334155]">
+              <ul className="mt-4 space-y-2 text-xs text-[#334155]">
                 <li>
-                  <strong>การปิดบังตัวตนอัตโนมัติ:</strong> ซ่อนชื่อบุคคล เบอร์โทร เลขบัตร อีเมล Line ID และสถานที่บนเครื่องก่อนประมวลผล
+                  <strong>ซ่อนข้อมูลส่วนตัวอัตโนมัติ:</strong> ซ่อนชื่อ เบอร์โทร อีเมล Line ID ก่อนวิเคราะห์
                 </li>
                 <li>
-                  <strong>นโยบายข้อมูล Cloud:</strong> ไม่นำข้อมูลไปฝึกโมเดล · {quota?.regionNotice ?? 'asia-southeast1'}
+                  <strong>Cloud:</strong> ไม่นำข้อมูลฝึกโมเดล · {quota?.regionNotice ?? 'asia-southeast1'}
                 </li>
                 <li className="tabular-nums">
-                  <strong>โควตาเรียบเรียงความคิดวันนี้:</strong> {quota?.cloudLlmUsedToday ?? 0} / {quota?.cloudLlmDailyLimit ?? 20} ครั้ง
+                  <strong>เรียบเรียงความคิด:</strong> {quota?.cloudLlmUsedToday ?? 0}/{quota?.cloudLlmDailyLimit ?? 20} ครั้ง/วัน
                 </li>
                 <li className="tabular-nums">
-                  <strong>โควตาถอดความเสียงสำรองวันนี้:</strong> {quota?.cloudSttUsedToday ?? 0} / {quota?.cloudSttDailyLimit ?? 5} ครั้ง
+                  <strong>ถอดความเสียง:</strong> {quota?.cloudSttUsedToday ?? 0}/{quota?.cloudSttDailyLimit ?? 5} ครั้ง/วัน
                 </li>
               </ul>
               <div className="mt-4 pt-3 border-t border-[#E8EDF7]">
@@ -332,10 +309,10 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
           </div>
 
           <div className="rounded-3xl border border-[#DCE4F2] bg-white p-6 shadow-sm">
-            <h3 className="font-play text-base font-bold text-[#162033]">จัดการการตั้งค่าความเป็นส่วนตัว</h3>
-            <div className="mt-4 space-y-3 text-sm">
+            <h3 className="font-play text-base font-bold text-[#162033]">ตั้งค่าความเป็นส่วนตัว</h3>
+            <div className="mt-4 space-y-2.5 text-sm">
               <label className="flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-[#E8EDF7] p-3.5">
-                <span className="text-[#334155]">อนุญาตให้ส่งข้อความที่ปิดบังตัวตนอัตโนมัติไปช่วยเรียบเรียงโครงสร้าง CBT</span>
+                <span className="text-[#334155]">ใช้ AI ช่วยเรียบเรียงหลังซ่อนตัวตนแล้ว</span>
                 <input
                   type="checkbox"
                   checked={consent.consentCloudAnonymizedCbt}
@@ -347,7 +324,23 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
               </label>
 
               <label className="flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-[#E8EDF7] p-3.5">
-                <span className="text-[#334155]">เก็บบันทึกการใช้งานแบบเข้ารหัสบนเครื่องนี้</span>
+                <span className="text-[#334155]">อนุญาตใช้ Gemini ของบัญชีและอุปกรณ์นี้</span>
+                <input
+                  type="checkbox"
+                  checked={consent.consentDeviceGemini !== false}
+                  onChange={(e) => {
+                    const nextAllowed = e.target.checked;
+                    onUpdateConsent({ ...consent, consentDeviceGemini: nextAllowed });
+                    if (nextAllowed) {
+                      void authorizeAndWarmupDeviceGemini();
+                    }
+                  }}
+                  className="h-4 w-4 accent-[#3B5BDB]"
+                />
+              </label>
+
+              <label className="flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-[#E8EDF7] p-3.5">
+                <span className="text-[#334155]">เก็บบันทึกเข้ารหัสบนเครื่องนี้</span>
                 <input
                   type="checkbox"
                   checked={consent.consentLocalEncryptedHistory}
@@ -359,7 +352,7 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
               </label>
 
               <label className="flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-[#E8EDF7] p-3.5">
-                <span className="text-[#334155]">เปิดโหมดลดสิ่งกระตุ้น (Low-Stimulation Mode — ปิดภาพอัตโนมัติ)</span>
+                <span className="text-[#334155]">โหมดลดสิ่งกระตุ้น (ปิดภาพอัตโนมัติ)</span>
                 <input
                   type="checkbox"
                   checked={consent.lowStimulationMode}
@@ -377,10 +370,10 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
               <Mail className="mt-0.5 h-5 w-5 shrink-0 text-[#3B5BDB]" />
               <div>
                 <h3 className="font-play text-base font-bold text-[#162033]">
-                  บัญชี Google (Gmail) สำหรับส่งสรุป Thought Record Diary
+                  บัญชี Google (Gmail)
                 </h3>
-                <p className="mt-1 text-xs leading-relaxed text-[#4A5873]">
-                  สิทธิ์การส่งอีเมล (OAuth Access Token) ถูกเก็บเฉพาะในหน่วยความจำชั่วคราว (RAM) เท่านั้น ไม่บันทึกลง localStorage และจะส่งอีเมลเฉพาะเมื่อคุณกดยืนยันในหน้า Diary เท่านั้น
+                <p className="mt-0.5 text-xs text-[#4A5873]">
+                  เก็บสิทธิ์ส่งอีเมลเฉพาะใน RAM ชั่วคราว และส่งเมื่อคุณกดยืนยันเท่านั้น
                 </p>
               </div>
             </div>
@@ -453,10 +446,10 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h3 className="font-play text-base font-bold text-[#991B1B]">
-                  ลบประวัติและข้อมูลทั้งหมดบนเครื่องทันที
+                  ลบข้อมูลทั้งหมดบนเครื่อง
                 </h3>
-                <p className="mt-1 text-xs text-[#4A5873]">
-                  ล้างประวัติที่เข้ารหัส กุญแจ AES-GCM ใน IndexedDB ค่าความยินยอม และตัวนับสถิติทั้งหมดอย่างถาวร
+                <p className="mt-0.5 text-xs text-[#4A5873]">
+                  ล้างบันทึก กุญแจเข้ารหัส และค่าตั้งค่าทั้งหมดถาวร
                 </p>
               </div>
 

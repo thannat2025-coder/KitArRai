@@ -2,13 +2,18 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
+  Check,
   CheckCircle2,
+  Copy,
+  Download,
   HeartHandshake,
+  Mail,
   Maximize2,
   Palette,
   Pause,
   Play as PlayIcon,
   RefreshCw,
+  Share2,
   ShieldCheck,
   SkipForward,
   Sparkles,
@@ -549,6 +554,396 @@ function SafeWatercolorCanvas({
   );
 }
 
+function wrapCanvasText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  maxLines: number
+): string[] {
+  const lines: string[] = [];
+  let current = '';
+  for (const ch of text) {
+    const test = current + ch;
+    if (ctx.measureText(test).width > maxWidth) {
+      lines.push(current);
+      current = ch;
+      if (lines.length >= maxLines) break;
+    } else {
+      current = test;
+    }
+  }
+  if (current && lines.length < maxLines) {
+    lines.push(current);
+  }
+  return lines;
+}
+
+async function renderSafePlaceShareCard(
+  draw: SafePlaceGachaDraw,
+  useCanvasOptIn: boolean
+): Promise<{ blob: Blob | null; dataUrl: string }> {
+  const w = 1080;
+  const h = 840;
+  const heroH = 520;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return { blob: null, dataUrl: '' };
+
+  const [c1, c2, c3] = draw.item.palette;
+
+  // Background fill
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, w, h);
+
+  // Hero visual area (actual drawn Safe Place image or watercolor fallback)
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, w, heroH);
+  ctx.clip();
+
+  const drawWatercolorBackdrop = () => {
+    const grad = ctx.createLinearGradient(0, 0, 0, heroH);
+    grad.addColorStop(0, c2);
+    grad.addColorStop(0.58, c1);
+    grad.addColorStop(1, '#F4F7FB');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, heroH);
+
+    const sun = ctx.createRadialGradient(w * 0.72, heroH * 0.28, 12, w * 0.72, heroH * 0.28, 220);
+    sun.addColorStop(0, 'rgba(255, 248, 231, 0.88)');
+    sun.addColorStop(1, 'rgba(255, 248, 231, 0)');
+    ctx.fillStyle = sun;
+    ctx.fillRect(0, 0, w, heroH);
+
+    for (let layer = 0; layer < 3; layer++) {
+      ctx.beginPath();
+      const baseY = heroH * (0.56 + layer * 0.12);
+      ctx.moveTo(0, heroH);
+      ctx.lineTo(0, baseY);
+      for (let x = 0; x <= w; x += 28) {
+        const y =
+          baseY +
+          Math.sin(x * 0.007 + layer * 1.4 + draw.card.cardIndex * 0.2) * 22 +
+          Math.cos(x * 0.004 - layer) * 12;
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(w, heroH);
+      ctx.closePath();
+      ctx.fillStyle = layer === 0 ? `${c3}33` : layer === 1 ? `${c3}55` : `${c1}CC`;
+      ctx.fill();
+    }
+  };
+
+  let drewPhoto = false;
+  if (!useCanvasOptIn) {
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.crossOrigin = 'anonymous';
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('Image load failed'));
+        el.src = draw.item.imageUrl;
+      });
+      ctx.save();
+      if ('filter' in ctx && draw.card.vibe.cssFilter) {
+        ctx.filter = draw.card.vibe.cssFilter;
+      }
+      const scale = Math.max(w / img.width, heroH / img.height);
+      const dw = img.width * scale;
+      const dh = img.height * scale;
+      ctx.drawImage(img, (w - dw) / 2, (heroH - dh) / 2, dw, dh);
+      ctx.restore();
+      drewPhoto = true;
+    } catch {
+      // fallback to watercolor below
+    }
+  }
+
+  if (!drewPhoto) {
+    drawWatercolorBackdrop();
+  }
+
+  // Subtle hero bottom scrim for readable pill & watermark
+  const heroScrim = ctx.createLinearGradient(0, heroH - 120, 0, heroH);
+  heroScrim.addColorStop(0, 'rgba(15, 23, 42, 0)');
+  heroScrim.addColorStop(1, 'rgba(15, 23, 42, 0.56)');
+  ctx.fillStyle = heroScrim;
+  ctx.fillRect(0, heroH - 120, w, 120);
+
+  // Scene & vibe pill on hero
+  const scenePillText = `พื้นที่ปลอดภัยของคุณ · ${draw.card.scene.baseTitleTh} · ${draw.card.vibe.vibeNameTh}`;
+  ctx.font = '600 18px "Bai Jamjuree", sans-serif';
+  const pillW = Math.min(720, ctx.measureText(scenePillText).width + 36);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+  ctx.beginPath();
+  ctx.roundRect(36, heroH - 58, pillW, 36, 14);
+  ctx.fill();
+  ctx.fillStyle = '#162033';
+  ctx.fillText(scenePillText, 54, heroH - 34);
+
+  // Copyright watermark on hero image
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.65)';
+  ctx.beginPath();
+  ctx.roundRect(w - 224, heroH - 56, 188, 34, 17);
+  ctx.fill();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = 'bold 17px "Bai Jamjuree", sans-serif';
+  ctx.fillText('© KitArRai-You', w - 200, heroH - 33);
+
+  ctx.restore();
+
+  // Bottom encouragement text panel
+  const textGrad = ctx.createLinearGradient(0, heroH, w, h);
+  textGrad.addColorStop(0, '#FFFDF9');
+  textGrad.addColorStop(1, '#F4F7FC');
+  ctx.fillStyle = textGrad;
+  ctx.fillRect(0, heroH, w, h - heroH);
+
+  ctx.fillStyle = '#162033';
+  ctx.font = 'bold 30px "Bai Jamjuree", sans-serif';
+  ctx.fillText(draw.item.titleTh, 44, heroH + 54);
+
+  ctx.fillStyle = '#2B4ACB';
+  ctx.font = 'bold 22px "Bai Jamjuree", sans-serif';
+  ctx.fillText(draw.encouragementTitleTh, 44, heroH + 96);
+
+  ctx.fillStyle = '#334155';
+  ctx.font = '20px "Bai Jamjuree", sans-serif';
+  const bodyLines = wrapCanvasText(ctx, draw.encouragementBodyTh, w - 88, 4);
+  bodyLines.forEach((line, i) => {
+    ctx.fillText(line, 44, heroH + 136 + i * 32);
+  });
+
+  // Footer copyright line
+  ctx.strokeStyle = '#DCE4F2';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(44, h - 52);
+  ctx.lineTo(w - 44, h - 52);
+  ctx.stroke();
+
+  ctx.fillStyle = '#4A5873';
+  ctx.font = '600 17px "Bai Jamjuree", sans-serif';
+  ctx.fillText('KitArRai (คิดอะไร) · ลิขสิทธิ์จาก KitArRai-You (© KitArRai-You)', 44, h - 22);
+
+  const dataUrl = canvas.toDataURL('image/png');
+  const blob = await new Promise<Blob | null>((resolve) =>
+    canvas.toBlob((b) => resolve(b), 'image/png')
+  );
+  return { blob, dataUrl };
+}
+
+function useSafePlaceShare(
+  currentDraw: SafePlaceGachaDraw | null,
+  useCanvasOptIn: boolean
+) {
+  const [copiedShareText, setCopiedShareText] = useState(false);
+  const [isExportingCard, setIsExportingCard] = useState(false);
+
+  const sharePayload = useMemo(() => {
+    if (!currentDraw) return null;
+    const shareUrl =
+      typeof window !== 'undefined' && window.location.origin.startsWith('http')
+        ? window.location.origin
+        : 'https://ais-pre-qqapvhwcxvxnjw6z6ved4s-609812952737.asia-southeast1.run.app';
+    const text = `พื้นที่ปลอดภัยของคุณ: "${currentDraw.item.titleTh}"\n${currentDraw.encouragementTitleTh} — ${currentDraw.encouragementBodyTh}\n\n© KitArRai-You · ลิขสิทธิ์จาก KitArRai-You`;
+    const subject = `พื้นที่ปลอดภัยของคุณ: ${currentDraw.item.titleTh} — KitArRai-You`;
+    return {
+      url: shareUrl,
+      subject,
+      text,
+      lineUrl: `https://social-plugins.line.me/lineit/share?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(text)}`,
+      facebookUrl: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}&quote=${encodeURIComponent(text)}`,
+      xUrl: `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(shareUrl)}`,
+      mailtoUrl: `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(`${text}\n\n${shareUrl}`)}`,
+    };
+  }, [currentDraw]);
+
+  const handleCopyShareText = async () => {
+    if (!sharePayload) return;
+    try {
+      await navigator.clipboard.writeText(`${sharePayload.text}\n${sharePayload.url}`);
+      setCopiedShareText(true);
+      window.setTimeout(() => setCopiedShareText(false), 2200);
+    } catch {
+      // ignore clipboard error
+    }
+  };
+
+  const handleNativeShareWithImage = async () => {
+    if (!sharePayload || !currentDraw || typeof navigator === 'undefined' || !navigator.share) {
+      return;
+    }
+    setIsExportingCard(true);
+    try {
+      const { blob } = await renderSafePlaceShareCard(currentDraw, useCanvasOptIn);
+      if (blob && typeof File !== 'undefined') {
+        const file = new File(
+          [blob],
+          `kitarrai-safeplace-${currentDraw.card.cardIndex + 1}.png`,
+          { type: 'image/png' }
+        );
+        const navWithFiles = navigator as Navigator & {
+          canShare?: (data: { files?: File[] }) => boolean;
+        };
+        if (navWithFiles.canShare?.({ files: [file] })) {
+          await navigator.share({
+            title: sharePayload.subject,
+            text: sharePayload.text,
+            files: [file],
+          });
+          return;
+        }
+      }
+      await navigator.share({
+        title: sharePayload.subject,
+        text: sharePayload.text,
+        url: sharePayload.url,
+      });
+    } catch {
+      // ignore cancel
+    } finally {
+      setIsExportingCard(false);
+    }
+  };
+
+  const handleDownloadSafeCardPng = async () => {
+    if (!currentDraw) return;
+    setIsExportingCard(true);
+    try {
+      const { dataUrl } = await renderSafePlaceShareCard(currentDraw, useCanvasOptIn);
+      if (!dataUrl) return;
+      const link = document.createElement('a');
+      link.href = dataUrl;
+      link.download = `kitarrai-safeplace-${currentDraw.card.cardIndex + 1}.png`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    } finally {
+      setIsExportingCard(false);
+    }
+  };
+
+  return {
+    sharePayload,
+    copiedShareText,
+    isExportingCard,
+    handleCopyShareText,
+    handleNativeShareWithImage,
+    handleDownloadSafeCardPng,
+  };
+}
+
+const SafePlaceShareTray: React.FC<{
+  sharePayload: NonNullable<ReturnType<typeof useSafePlaceShare>['sharePayload']>;
+  copiedShareText: boolean;
+  isExportingCard: boolean;
+  onCopy: () => void;
+  onNativeShare: () => void;
+  onDownloadPng: () => void;
+  onClose?: () => void;
+}> = ({
+  sharePayload,
+  copiedShareText,
+  isExportingCard,
+  onCopy,
+  onNativeShare,
+  onDownloadPng,
+  onClose,
+}) => (
+  <div className="rounded-2xl border border-[#CBE7DF] bg-white p-3.5 shadow-xs space-y-2.5">
+    <div className="flex items-center justify-between gap-2">
+      <span className="text-[11px] font-semibold text-[#0F766E]">
+        แชร์ภาพพร้อมข้อความ · © KitArRai-You
+      </span>
+      {onClose && (
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="ปิดเมนูแชร์"
+          className="rounded-lg p-0.5 text-[#64748B] hover:bg-[#F1F5F9]"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      )}
+    </div>
+
+    <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+      <a
+        href={sharePayload.lineUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="inline-flex min-h-[34px] items-center justify-center rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] px-2.5 py-1 text-[11px] font-semibold text-[#15803D] hover:bg-[#DCFCE7]"
+      >
+        LINE
+      </a>
+      <a
+        href={sharePayload.facebookUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="inline-flex min-h-[34px] items-center justify-center rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] px-2.5 py-1 text-[11px] font-semibold text-[#1D4ED8] hover:bg-[#DBEAFE]"
+      >
+        Facebook
+      </a>
+      <a
+        href={sharePayload.xUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="inline-flex min-h-[34px] items-center justify-center rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-2.5 py-1 text-[11px] font-semibold text-[#0F172A] hover:bg-[#E2E8F0]"
+      >
+        X (Twitter)
+      </a>
+      <a
+        href={sharePayload.mailtoUrl}
+        className="inline-flex min-h-[34px] items-center justify-center gap-1 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-2.5 py-1 text-[11px] font-semibold text-[#B45309] hover:bg-[#FEF3C7]"
+      >
+        <Mail className="h-3 w-3" />
+        อีเมล
+      </a>
+      <button
+        type="button"
+        onClick={onCopy}
+        className="inline-flex min-h-[34px] items-center justify-center gap-1 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-2.5 py-1 text-[11px] font-semibold text-[#334155] hover:bg-[#EEF4FF]"
+      >
+        {copiedShareText ? (
+          <>
+            <Check className="h-3 w-3 text-[#0F766E]" />
+            คัดลอกแล้ว
+          </>
+        ) : (
+          <>
+            <Copy className="h-3 w-3" />
+            คัดลอกข้อความ
+          </>
+        )}
+      </button>
+      <button
+        type="button"
+        disabled={isExportingCard}
+        onClick={onDownloadPng}
+        className="inline-flex min-h-[34px] items-center justify-center gap-1 rounded-xl border border-[#C7D4F4] bg-[#EEF4FF] px-2.5 py-1 text-[11px] font-semibold text-[#2B4ACB] hover:bg-[#E0E7FF] disabled:opacity-60"
+      >
+        <Download className="h-3 w-3" />
+        {isExportingCard ? 'กำลังสร้าง...' : 'บันทึกภาพ+ข้อความ (.PNG)'}
+      </button>
+    </div>
+
+    {typeof navigator !== 'undefined' && 'share' in navigator && (
+      <button
+        type="button"
+        disabled={isExportingCard}
+        onClick={onNativeShare}
+        className="inline-flex min-h-[36px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#0F766E] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#0D625B] disabled:opacity-60"
+      >
+        <Share2 className="h-3.5 w-3.5" />
+        {isExportingCard ? 'กำลังเตรียมภาพ...' : 'แชร์ภาพพร้อมข้อความผ่านแอปบนเครื่อง'}
+      </button>
+    )}
+  </div>
+);
+
 /**
  * Compact Safe Place Gacha card mounted on the right column directly below the CBT Edit Box
  */
@@ -573,6 +968,16 @@ export const SafePlaceGachaSidebarCard: React.FC<{
     goToBreathingAndStart,
     goToBodyAwareness,
   } = controller;
+
+  const [showShareTray, setShowShareTray] = useState(false);
+  const {
+    sharePayload,
+    copiedShareText,
+    isExportingCard,
+    handleCopyShareText,
+    handleNativeShareWithImage,
+    handleDownloadSafeCardPng,
+  } = useSafePlaceShare(currentDraw, useCanvasOptIn);
 
   if (skipped) {
     return (
@@ -608,8 +1013,8 @@ export const SafePlaceGachaSidebarCard: React.FC<{
           <h3 className="font-play mt-2 text-base font-bold text-[#162033]">
             ลูกบอลสุ่มพื้นที่ปลอดภัย
           </h3>
-          <p className="mt-0.5 text-xs leading-relaxed text-[#4A5873]">
-            กดสุ่มเพื่อเปิดภาพพักใจขนาดใหญ่ พร้อมเลือกฝึกหายใจหรือรับรู้ร่างกายเพื่อรับสิทธิ์สุ่มเพิ่มทีละ +1 ครั้ง
+          <p className="mt-0.5 text-xs text-[#4A5873]">
+            สุ่มภาพพักใจ · ฝึกหายใจหรือรับรู้ร่างกายเพื่อสุ่มเพิ่ม +1
           </p>
         </div>
 
@@ -663,7 +1068,7 @@ export const SafePlaceGachaSidebarCard: React.FC<{
               </span>
             </button>
             <p className="mt-3 text-[11px] font-medium text-[#2B4ACB]">
-              แตะปุ่มวงกลมเพื่อสุ่มภาพพื้นที่ปลอดภัยและคำให้กำลังใจ
+              แตะเพื่อสุ่มภาพพักใจและกำลังใจ
             </p>
           </div>
         ) : (
@@ -726,16 +1131,27 @@ export const SafePlaceGachaSidebarCard: React.FC<{
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3">
-              {!visualGate.disableImagery && (
+              <div className="flex flex-1 flex-col gap-2">
+                {!visualGate.disableImagery && (
+                  <button
+                    type="button"
+                    onClick={() => setIsLargeModalOpen(true)}
+                    className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#3B5BDB]/30 bg-white px-3 py-2 text-xs font-semibold text-[#2B4ACB] hover:bg-[#EEF4FF]"
+                  >
+                    <Maximize2 className="h-3.5 w-3.5" />
+                    ดูภาพใหญ่ในจอ
+                  </button>
+                )}
+
                 <button
                   type="button"
-                  onClick={() => setIsLargeModalOpen(true)}
-                  className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#3B5BDB]/30 bg-white px-3 py-2 text-xs font-semibold text-[#2B4ACB] hover:bg-[#EEF4FF]"
+                  onClick={() => setShowShareTray((v) => !v)}
+                  className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#CBE7DF] bg-white px-3 py-1.5 text-xs font-semibold text-[#0F766E] hover:bg-[#ECFDF5]"
                 >
-                  <Maximize2 className="h-3.5 w-3.5" />
-                  ดูภาพใหญ่ในจอ
+                  <Share2 className="h-3.5 w-3.5" />
+                  แชร์พื้นที่ปลอดภัย (โซเชียล / อีเมล)
                 </button>
-              )}
+              </div>
 
               {remainingDraws > 0 ? (
                 <button
@@ -752,16 +1168,28 @@ export const SafePlaceGachaSidebarCard: React.FC<{
                   <span className="text-[10px] opacity-90">เหลือ {remainingDraws}</span>
                 </button>
               ) : (
-                <span className="inline-flex min-h-[38px] flex-1 items-center justify-center rounded-xl border border-[#DCE4F2] bg-white px-3 py-1.5 text-[11px] font-medium text-[#64748B]">
+                <span className="inline-flex min-h-[38px] items-center justify-center rounded-xl border border-[#DCE4F2] bg-white px-3 py-1.5 text-[11px] font-medium text-[#64748B]">
                   ฝึกด้านล่างเพื่อสุ่มเพิ่ม +1
                 </span>
               )}
             </div>
 
+            {showShareTray && sharePayload && (
+              <SafePlaceShareTray
+                sharePayload={sharePayload}
+                copiedShareText={copiedShareText}
+                isExportingCard={isExportingCard}
+                onCopy={handleCopyShareText}
+                onNativeShare={handleNativeShareWithImage}
+                onDownloadPng={handleDownloadSafeCardPng}
+                onClose={() => setShowShareTray(false)}
+              />
+            )}
+
             {/* Choice links right under the drawn gacha card */}
             <div className="border-t border-[#D8E5FA] pt-2.5">
               <p className="text-[11px] font-medium text-[#4A5873]">
-                ทางเลือกเพื่อพักใจและรับสิทธิ์สุ่มเพิ่ม +1 ครั้ง:
+                ฝึกพักใจรับสิทธิ์สุ่มเพิ่ม +1:
               </p>
               <div className="mt-2 grid grid-cols-2 gap-2">
                 <button
@@ -810,6 +1238,20 @@ export const SafePlaceLargeModal: React.FC<{
     goToBreathingAndStart,
     goToBodyAwareness,
   } = controller;
+
+  const [showModalShareTray, setShowModalShareTray] = useState(false);
+  const {
+    sharePayload,
+    copiedShareText,
+    isExportingCard,
+    handleCopyShareText,
+    handleNativeShareWithImage,
+    handleDownloadSafeCardPng,
+  } = useSafePlaceShare(currentDraw, useCanvasOptIn);
+
+  useEffect(() => {
+    setShowModalShareTray(false);
+  }, [currentDraw?.card.cardIndex]);
 
   useEffect(() => {
     if (!isLargeModalOpen) return;
@@ -944,10 +1386,48 @@ export const SafePlaceLargeModal: React.FC<{
           </div>
         </div>
 
+        {/* Immediate Share Safe Place Image + Text directly in "พื้นที่ปลอดภัยของคุณ" modal */}
+        {sharePayload && (
+          <div className="mt-4 space-y-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowModalShareTray((v) => !v)}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#CBE7DF] bg-[#ECFDF5] px-4 py-2 text-xs font-semibold text-[#0F766E] hover:bg-[#D1FAE5]"
+              >
+                <Share2 className="h-4 w-4" />
+                แชร์ภาพพร้อมข้อความ (โซเชียล / อีเมล)
+              </button>
+              <button
+                type="button"
+                disabled={isExportingCard}
+                onClick={handleDownloadSafeCardPng}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#C7D4F4] bg-[#EEF4FF] px-4 py-2 text-xs font-semibold text-[#2B4ACB] hover:bg-[#E0E7FF] disabled:opacity-60"
+              >
+                <Download className="h-4 w-4" />
+                {isExportingCard ? 'กำลังสร้างภาพ...' : 'บันทึกภาพ+ข้อความ (.PNG)'}
+              </button>
+              <span className="text-[11px] text-[#64748B]">© KitArRai-You</span>
+            </div>
+
+            {showModalShareTray && (
+              <SafePlaceShareTray
+                sharePayload={sharePayload}
+                copiedShareText={copiedShareText}
+                isExportingCard={isExportingCard}
+                onCopy={handleCopyShareText}
+                onNativeShare={handleNativeShareWithImage}
+                onDownloadPng={handleDownloadSafeCardPng}
+                onClose={() => setShowModalShareTray(false)}
+              />
+            )}
+          </div>
+        )}
+
         {/* Choices right after drawing: Go to Breathing OR Body Awareness to earn +1 draw */}
-        <div className="mt-5 rounded-2xl border border-[#D8E5FA] bg-[#F4F7FC] p-4">
+        <div className="mt-4 rounded-2xl border border-[#D8E5FA] bg-[#F4F7FC] p-4">
           <p className="text-xs sm:text-sm font-semibold text-[#162033]">
-            เลือกกิจกรรมดูแลใจต่อไป (ฝึกครบ 1 รอบ รับสิทธิ์สุ่มลูกบอลเพิ่มอีก +1 ครั้ง):
+            ฝึกครบ 1 รอบ รับสิทธิ์สุ่มเพิ่ม +1:
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-2.5">
             <button
@@ -1048,10 +1528,10 @@ export const SafePlaceSection: React.FC<{
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <p className="text-xs font-medium text-[#0F766E]">
-              ดูแลร่างกายและลมหายใจ · ฝึกครบ 1 รอบ รับสิทธิ์สุ่มลูกบอลเพิ่ม +1 ครั้ง
+              ดูแลร่างกายและลมหายใจ · ครบ 1 รอบรับ +1 สิทธิ์สุ่ม
             </p>
             <h3 className="font-play mt-1 text-base sm:text-lg font-bold text-[#162033]">
-              ฝึกหายใจช้าๆ และรับรู้ร่างกายอยู่กับปัจจุบัน
+              ฝึกหายใจและรับรู้ร่างกาย
             </h3>
           </div>
 
@@ -1139,9 +1619,9 @@ export const SafePlaceSection: React.FC<{
               </button>
             </div>
 
-            <p className="mt-2 text-xs leading-relaxed text-[#4A5873]">
+            <p className="mt-2 text-xs text-[#4A5873]">
               {currentDraw?.grounding.breathingCueTh ??
-                'หายใจเข้าทางจมูกช้าๆ 4 วิ · พักเบาๆ 2 วิ · ผ่อนลมหายใจออกยาวๆ 6 วิ'}
+                'เข้า 4 วิ · พัก 2 วิ · ออก 6 วิ'}
             </p>
           </div>
 
@@ -1158,19 +1638,19 @@ export const SafePlaceSection: React.FC<{
                 <p className="text-sm font-semibold text-[#162033]">
                   {breathState.active
                     ? currentBreath.label
-                    : 'กด "เริ่มนำจังหวะ" ครบ 1 รอบ (12 วิ) รับสิทธิ์สุ่ม +1'}
+                    : 'กดเริ่มครบ 1 รอบ (12 วิ) รับ +1 สิทธิ์'}
                 </p>
                 <p className="mt-0.5 text-xs text-[#64748B]">
                   {breathState.completedRounds > 0
-                    ? `ฝึกสำเร็จแล้ว ${breathState.completedRounds} รอบ (+${breathState.completedRounds} สิทธิ์สุ่ม) · ฝึกต่อเพื่อรับเพิ่มได้อีก`
-                    : 'ไม่ต้องฝืนหายใจลึกเกินไป เอาแค่สบายปอดในแบบของคุณ'}
+                    ? `สำเร็จ ${breathState.completedRounds} รอบ (+${breathState.completedRounds} สิทธิ์)`
+                    : 'หายใจตามจังหวะที่สบาย'}
                 </p>
               </div>
             </div>
 
             <div className="space-y-1">
               <div className="flex justify-between text-[11px] text-[#4A5873]">
-                <span>ความคืบหน้ารอบนี้ (รับ +1 สิทธิ์สุ่ม)</span>
+                <span>ความคืบหน้ารอบนี้</span>
                 <span className="tabular-nums">{breathProgressPercent}%</span>
               </div>
               <div className="h-2 w-full overflow-hidden rounded-full bg-[#DCE4F2]">
@@ -1191,17 +1671,15 @@ export const SafePlaceSection: React.FC<{
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h4 className="font-play text-sm font-bold text-[#162033]">
-                ฝึกรับรู้ร่างกายและอยู่กับปัจจุบัน
+                รับรู้ร่างกายและปัจจุบัน
               </h4>
               <span className="rounded-lg border border-[#CBE7DF] bg-white/90 px-2.5 py-0.5 text-[11px] font-medium text-[#0F766E]">
-                ประโยคที่ {bodyStepIndex + 1} · ขั้นที่ {bodyRoundStep}/{BODY_STEPS_PER_ROUND}
+                ขั้นที่ {bodyRoundStep}/{BODY_STEPS_PER_ROUND}
               </span>
             </div>
             <p className="mt-1 text-xs text-[#4A5873]">
-              ทำตามทีละประโยค ครบ 3 ประโยค (หรือกดสบายใจแล้ว) รับสิทธิ์สุ่มเพิ่ม +1 ครั้ง
-              {bodyCompletedRounds > 0
-                ? ` · ได้รับแล้ว +${bodyCompletedRounds} สิทธิ์`
-                : ''}
+              ครบ 3 ขั้น (หรือกดดีขึ้นแล้ว) รับ +1 สิทธิ์
+              {bodyCompletedRounds > 0 ? ` · ได้ +${bodyCompletedRounds}` : ''}
             </p>
 
             {!bodyFeelBetter ? (
@@ -1216,10 +1694,10 @@ export const SafePlaceSection: React.FC<{
                   <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#0F766E]" />
                   <div>
                     <p className="text-sm font-semibold text-[#0F766E]">
-                      ดีใจด้วยนะที่ใจและร่างกายค่อยๆ สบายขึ้นแล้ว
+                      ดีใจด้วยนะที่ใจสบายขึ้นแล้ว
                     </p>
-                    <p className="mt-1 text-xs leading-relaxed text-[#4A5873]">
-                      คุณสามารถฝึกต่ออีกหลายรอบเพื่อรับสิทธิ์สุ่มเพิ่ม หรือพักสายตากับภาพพื้นที่ปลอดภัยได้เลย
+                    <p className="mt-0.5 text-xs text-[#4A5873]">
+                      ฝึกต่อหรือกลับไปสุ่มภาพเพิ่มได้
                     </p>
                   </div>
                 </div>
@@ -1230,9 +1708,8 @@ export const SafePlaceSection: React.FC<{
           <div className="mt-4 border-t border-[#D6EDE5] pt-3.5">
             {!bodyFeelBetter ? (
               <>
-                <p className="text-xs leading-relaxed text-[#334155]">
-                  ตอนนี้รู้สึกดีขึ้นบ้างหรือยัง? <strong>ถ้ายังไม่ดีขึ้น ให้กดไปข้างหน้า</strong>{' '}
-                  จะมีประโยคแนะนำช่วยให้ค่อยๆ ผ่อนคลายไปเรื่อยๆ จนกว่าจะสบายใจ
+                <p className="text-xs text-[#334155]">
+                  ถ้ายังไม่ดีขึ้น กดไปข้างหน้าเพื่อดูขั้นถัดไป
                 </p>
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   {bodyStepIndex > 0 && (

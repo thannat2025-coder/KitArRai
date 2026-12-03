@@ -308,14 +308,16 @@ export default function App() {
     };
 
     try {
-      // 1. Prefer Gemini built directly into the user's signed-in device when available
-      const deviceReflection = await reflectWithDeviceGemini(
-        effectiveDeid.anonymizedText,
-        mode
-      );
-      if (deviceReflection) {
-        applyReflectionResult(deviceReflection);
-        return;
+      // 1. Prefer Gemini built directly into the user's signed-in device when permitted & available
+      if (consent?.consentDeviceGemini !== false) {
+        const deviceReflection = await reflectWithDeviceGemini(
+          effectiveDeid.anonymizedText,
+          mode
+        );
+        if (deviceReflection) {
+          applyReflectionResult(deviceReflection);
+          return;
+        }
       }
 
       // 2. If Cloud processing is disabled and device Gemini isn't available, use local template
@@ -396,15 +398,17 @@ export default function App() {
       'กำลังต้องการพื้นที่สงบและกำลังใจ';
 
     try {
-      const deviceTheme = await composeVisualWithDeviceGemini(
-        safeSourceText,
-        editedCbtResult.broad_emotional_need
-      );
-      if (deviceTheme) {
-        setEditedCbtResult((prev) =>
-          prev ? { ...prev, story_theme: deviceTheme, ai_source: 'device_gemini' } : prev
+      if (consent?.consentDeviceGemini !== false) {
+        const deviceTheme = await composeVisualWithDeviceGemini(
+          safeSourceText,
+          editedCbtResult.broad_emotional_need
         );
-        return;
+        if (deviceTheme) {
+          setEditedCbtResult((prev) =>
+            prev ? { ...prev, story_theme: deviceTheme, ai_source: 'device_gemini' } : prev
+          );
+          return;
+        }
       }
 
       if (!consent?.consentCloudAnonymizedCbt) {
@@ -712,7 +716,7 @@ export default function App() {
                 <div className="no-print flex flex-wrap items-center justify-between gap-2 text-xs text-[#4A5873]">
                   <div className="flex items-center gap-2">
                     <span className={pipelineStep === 'input' ? 'font-semibold text-[#3B5BDB]' : ''}>
-                      1. เล่าเรื่องที่คิด (ปิดบังตัวตนอัตโนมัติ)
+                      1. เล่าเรื่องที่คิด
                     </span>
                     <span aria-hidden="true">·</span>
                     <span className={pipelineStep === 'result' ? 'font-semibold text-[#3B5BDB]' : ''}>
@@ -722,7 +726,7 @@ export default function App() {
 
                   {consent.lowStimulationMode && (
                     <span className="font-medium text-[#B45309]">
-                      โหมดลดสิ่งกระตุ้นเปิดอยู่ (ปิดภาพอัตโนมัติ)
+                      โหมดลดสิ่งกระตุ้น (ปิดภาพ)
                     </span>
                   )}
                 </div>
@@ -790,6 +794,65 @@ export default function App() {
                           skipped={safePlaceSkipped}
                         />
                       }
+                      rightEditorActions={
+                        <div className="no-print rounded-3xl border border-[#DCE4F2] bg-white p-4 sm:p-5 shadow-sm">
+                          <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
+                            <button
+                              type="button"
+                              onClick={handleSaveToLocalEncryptedHistory}
+                              className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#3B5BDB] px-4 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-[#2F4AC2]"
+                            >
+                              <Save className="h-4 w-4 shrink-0" />
+                              บันทึกแบบเข้ารหัสบนเครื่อง
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                downloadPlainText({
+                                  id: 'preview',
+                                  createdAt: new Date().toISOString(),
+                                  inputMethod,
+                                  safetyLevel: effectiveSafetyLevel,
+                                  cbt: displayedCbt,
+                                  userEdited: userEditedCbt,
+                                })
+                              }
+                              className="inline-flex min-h-[42px] items-center justify-center rounded-xl border border-[#DCE4F2] bg-white px-3.5 py-2 text-xs sm:text-sm font-medium text-[#162033] hover:bg-[#F4F7FB]"
+                            >
+                              ส่งออกข้อความ (.TXT)
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={handleResetSession}
+                              className="inline-flex min-h-[42px] items-center justify-center rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3.5 py-2 text-xs sm:text-sm font-medium text-[#334155] hover:bg-[#EEF4FF]"
+                            >
+                              เริ่มบันทึกเรื่องใหม่
+                            </button>
+                          </div>
+
+                          {savedNotice && (
+                            <div className="mt-3 flex flex-col gap-2 rounded-2xl border border-[#A7F3D0] bg-[#ECFDF5] p-3.5">
+                              <p className="flex items-center gap-2 text-xs font-medium text-[#0F766E]">
+                                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                                บันทึกลง Thought Record Diary แล้ว
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => setActiveTab('history')}
+                                className="inline-flex min-h-[36px] items-center justify-center rounded-xl bg-[#0F766E] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#0D625B]"
+                              >
+                                เปิด Thought Record Diary →
+                              </button>
+                            </div>
+                          )}
+
+                          {apiError && (
+                            <p className="mt-2.5 text-xs text-[#B91C1C]">{apiError}</p>
+                          )}
+                        </div>
+                      }
                       rightSidebarExtra={
                         <SafePlaceGachaSidebarCard
                           controller={safePlaceController}
@@ -802,95 +865,38 @@ export default function App() {
 
                     <SafePlaceLargeModal controller={safePlaceController} />
 
-                    {/* Step 6: Resonance Feedback + Local Save + Export */}
+                    {/* Step 6: Resonance Feedback */}
                     <section className="no-print rounded-3xl border border-[#DCE4F2] bg-white p-6 shadow-sm">
-                      <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-                        <div>
-                          <h3 className="font-play text-base font-bold text-[#162033]">
-                            ส่วนนี้ตรงกับความรู้สึกของคุณแค่ไหน?
-                          </h3>
-                          <p className="mt-0.5 text-xs text-[#4A5873]">
-                            ผลสรุปเป็นเพียงตัวช่วยตั้งต้น คุณสามารถแก้ข้อความข้างบนหรือบันทึกเก็บไว้ดูคนเดียวได้
-                          </p>
-                          <div className="mt-3 flex flex-wrap gap-2">
-                            {[
-                              { score: 1, label: 'ยังไม่ตรงเลย' },
-                              { score: 2, label: 'ตรงเล็กน้อย' },
-                              { score: 3, label: 'ตรงปานกลาง' },
-                              { score: 4, label: 'ค่อนข้างตรง' },
-                              { score: 5, label: 'ตรงกับใจมาก' },
-                            ].map((opt) => (
-                              <button
-                                key={opt.score}
-                                type="button"
-                                onClick={() => setResonanceScore(opt.score)}
-                                className={`min-h-[38px] rounded-xl px-3 py-1.5 text-xs font-medium transition-colors ${
-                                  resonanceScore === opt.score
-                                    ? 'bg-[#3B5BDB] text-white'
-                                    : 'border border-[#DCE4F2] bg-[#F8FAFD] text-[#334155] hover:bg-[#EEF4FF]'
-                                }`}
-                              >
-                                {opt.score}. {opt.label}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-3 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              downloadPlainText({
-                                id: 'preview',
-                                createdAt: new Date().toISOString(),
-                                inputMethod,
-                                safetyLevel: effectiveSafetyLevel,
-                                cbt: displayedCbt,
-                                userEdited: userEditedCbt,
-                              })
-                            }
-                            className="min-h-[44px] rounded-xl border border-[#DCE4F2] bg-white px-4 py-2 text-sm font-medium text-[#162033] hover:bg-[#F4F7FB]"
-                          >
-                            ส่งออกข้อความ (.TXT)
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={handleSaveToLocalEncryptedHistory}
-                            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#3B5BDB] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#2F4AC2]"
-                          >
-                            <Save className="h-4 w-4" />
-                            บันทึกแบบเข้ารหัสบนเครื่อง
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={handleResetSession}
-                            className="min-h-[44px] rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-4 py-2 text-sm font-medium text-[#334155] hover:bg-[#EEF4FF]"
-                          >
-                            เริ่มเรื่องใหม่
-                          </button>
+                      <div>
+                        <h3 className="font-play text-base font-bold text-[#162033]">
+                          ส่วนนี้ตรงกับความรู้สึกแค่ไหน?
+                        </h3>
+                        <p className="mt-0.5 text-xs text-[#4A5873]">
+                          แก้ไขด้านบนหรือบันทึกเก็บไว้ส่วนตัวได้
+                        </p>
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          {[
+                            { score: 1, label: 'ยังไม่ตรงเลย' },
+                            { score: 2, label: 'ตรงเล็กน้อย' },
+                            { score: 3, label: 'ตรงปานกลาง' },
+                            { score: 4, label: 'ค่อนข้างตรง' },
+                            { score: 5, label: 'ตรงกับใจมาก' },
+                          ].map((opt) => (
+                            <button
+                              key={opt.score}
+                              type="button"
+                              onClick={() => setResonanceScore(opt.score)}
+                              className={`min-h-[38px] rounded-xl px-3 py-1.5 text-xs font-medium transition-colors ${
+                                resonanceScore === opt.score
+                                  ? 'bg-[#3B5BDB] text-white'
+                                  : 'border border-[#DCE4F2] bg-[#F8FAFD] text-[#334155] hover:bg-[#EEF4FF]'
+                              }`}
+                            >
+                              {opt.score}. {opt.label}
+                            </button>
+                          ))}
                         </div>
                       </div>
-
-                      {savedNotice && (
-                        <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-[#A7F3D0] bg-[#ECFDF5] p-4 sm:flex-row sm:items-center sm:justify-between">
-                          <p className="flex items-center gap-2 text-xs font-medium text-[#0F766E]">
-                            <CheckCircle2 className="h-4 w-4 shrink-0" />
-                            บันทึกลง Thought Record Diary (เข้ารหัส AES-GCM) เรียบร้อยแล้ว
-                          </p>
-                          <button
-                            type="button"
-                            onClick={() => setActiveTab('history')}
-                            className="inline-flex min-h-[38px] items-center justify-center rounded-xl bg-[#0F766E] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#0D625B] shrink-0"
-                          >
-                            ดู Thought Record Diary (รายวัน · รายสัปดาห์ · รายเดือน) →
-                          </button>
-                        </div>
-                      )}
-                      {apiError && (
-                        <p className="mt-3 text-xs text-[#B91C1C]">{apiError}</p>
-                      )}
                     </section>
                   </div>
                 )}
@@ -935,12 +941,16 @@ export default function App() {
 
       <footer className="no-print mx-auto mt-10 max-w-6xl border-t border-[#DCE4F2] px-4 pt-5 text-xs text-[#64748B] sm:px-6 hidden md:flex md:items-center md:justify-between">
         <span>
-          KitArRai (คิดอะไร) · เครื่องมือสะท้อนความคิดเพื่อดูแลใจเบื้องต้น (ไม่ใช่การวินิจฉัยหรือการรักษาทางการแพทย์)
+          KitArRai (คิดอะไร) · ไม่ใช่การวินิจฉัยหรือการรักษาทางการแพทย์
         </span>
         <span>
-          สายด่วนสุขภาพจิต 1323 · ฉุกเฉินทางการแพทย์ 1669 · แจ้งเหตุ 191
+          สายด่วน 1323 · ฉุกเฉิน 1669 · แจ้งเหตุ 191 · © KitArRai-You
         </span>
       </footer>
+
+      <div className="hidden print-only mx-auto mt-6 max-w-6xl border-t border-[#DCE4F2] px-4 pt-3 text-right text-xs font-medium text-[#4A5873]">
+        © KitArRai-You · ลิขสิทธิ์จาก KitArRai-You
+      </div>
 
       <nav
         aria-label="เมนูหลักมือถือ"

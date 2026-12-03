@@ -31,6 +31,7 @@ export interface SafetyGateResult {
 export interface ConsentSettings {
   ageConfirmed18Plus: boolean;
   consentCloudAnonymizedCbt: boolean;
+  consentDeviceGemini?: boolean;
   consentLocalEncryptedHistory: boolean;
   consentResearchAnonymousStats: boolean; // default false
   lowStimulationMode: boolean;

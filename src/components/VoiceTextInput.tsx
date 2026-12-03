@@ -17,6 +17,7 @@ import {
 import type { QuotaStatus, SafetyGateResult } from '../types/cbt';
 import { runSafetyGateWithTimeout } from '../lib/safetyGate';
 import { COGNITIVE_BIAS_PRESETS } from '../lib/cognitiveBiases';
+import { GeminiByokError, transcribeAudioWithByokGemini } from '../lib/byokGemini';
 
 interface SpeechRecognitionEventLike {
   resultIndex: number;
@@ -75,6 +76,7 @@ interface VoiceTextInputProps {
   canSaveHistory: boolean;
   onSaveDirectThoughtRecord: (draft: DirectThoughtRecordDraft) => Promise<void> | void;
   onOpenTherapistForm: () => void;
+  onOpenApiKeyModal?: (reason?: string) => void;
 }
 
 const SAMPLE_PROMPTS: { label: string; text: string }[] = [
@@ -166,6 +168,7 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
   canSaveHistory,
   onSaveDirectThoughtRecord,
   onOpenTherapistForm,
+  onOpenApiKeyModal,
 }) => {
   const [isListeningOnDevice, setIsListeningOnDevice] = useState(false);
   const [isRecordingFallback, setIsRecordingFallback] = useState(false);
@@ -382,10 +385,6 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
 
   const startCloudFallbackRecording = async () => {
     setVoiceError(null);
-    if (quota && quota.cloudSttUsedToday >= quota.cloudSttDailyLimit) {
-      setVoiceError('ครบโควตาถอดความเสียงบน Cloud รายวันแล้ว กรุณาพิมพ์ข้อความแทน');
-      return;
-    }
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -414,29 +413,24 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
             reader.readAsDataURL(audioBlob);
           });
 
-          const resp = await fetch('/api/stt/transcribe', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ audioBase64: base64, mimeType }),
-          });
-          const data = await resp.json();
-          if (!resp.ok) {
-            setVoiceError(data.error || 'ไม่สามารถถอดความเสียงได้');
+          const data = await transcribeAudioWithByokGemini(base64, mimeType);
+          if (data.transcript) {
+            onTextChange(text ? `${text.trim()} ${data.transcript}` : data.transcript);
+            onInputMethodChange('voice_cloud_fallback');
+            onSttConfidenceChange(data.confidence ?? 0.85);
           } else {
-            if (data.transcript) {
-              onTextChange(text ? `${text.trim()} ${data.transcript}` : data.transcript);
-              onInputMethodChange('voice_cloud_fallback');
-              onSttConfidenceChange(data.confidence ?? 0.8);
-            } else {
-              setVoiceError('ไม่ได้ยินเสียงพูดชัดเจน กรุณาลองพูดใกล้ไมโครโฟนหรือพิมพ์ข้อความ');
-              onSttConfidenceChange(0.35);
-            }
-            if (data.quota) {
-              onQuotaUpdated(data.quota);
-            }
+            setVoiceError('ไม่ได้ยินเสียงพูดชัดเจน กรุณาลองพูดใกล้ไมโครโฟนหรือพิมพ์ข้อความ');
+            onSttConfidenceChange(0.35);
           }
-        } catch {
-          setVoiceError('เชื่อมต่อระบบถอดความไม่สำเร็จ กรุณาพิมพ์ข้อความ');
+        } catch (err) {
+          if (err instanceof GeminiByokError) {
+            setVoiceError(err.message);
+            if (err.shouldOpenModal) {
+              onOpenApiKeyModal?.(err.message);
+            }
+          } else {
+            setVoiceError('เชื่อมต่อระบบถอดความไม่สำเร็จ กรุณาพิมพ์ข้อความ');
+          }
         } finally {
           setIsTranscribingCloud(false);
         }

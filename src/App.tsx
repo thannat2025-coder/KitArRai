@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Compass,
   Info,
+  KeyRound,
   PenLine,
   PhoneCall,
   Save,
@@ -48,6 +49,13 @@ import {
 } from './components/LocalHistoryAndExport';
 import { WhatWeStoreView } from './components/WhatWeStoreView';
 import { OfflineIndicator } from './components/PWAControls';
+import { ApiKeySettingsModal } from './components/ApiKeySettingsModal';
+import {
+  GeminiByokError,
+  composeVisualWithByokGemini,
+  getUserGeminiApiKey,
+  reflectWithByokGemini,
+} from './lib/byokGemini';
 import {
   googleSignIn,
   googleSignOut,
@@ -90,6 +98,23 @@ export default function App() {
   const [history, setHistory] = useState<StoredReflectionEntry[]>([]);
   const [stats, setStats] = useState<LocalPrivacyStats>(() => loadLocalPrivacyStats());
   const [quota, setQuota] = useState<QuotaStatus | null>(null);
+
+  // BYOK Gemini API Key state (stored exclusively in localStorage under 'user_gemini_api_key')
+  const [userApiKey, setUserApiKey] = useState<string>(() => getUserGeminiApiKey());
+  const [showApiKeyModal, setShowApiKeyModal] = useState<boolean>(() => !getUserGeminiApiKey());
+  const [apiKeyModalError, setApiKeyModalError] = useState<string | null>(null);
+
+  const openApiKeyModal = useCallback((reason?: string) => {
+    setApiKeyModalError(reason ?? null);
+    setShowApiKeyModal(true);
+  }, []);
+
+  const handleUserApiKeyChanged = useCallback((nextKey: string) => {
+    setUserApiKey(nextKey);
+    setApiKeyModalError(null);
+    setApiError(null);
+    setVisualError(null);
+  }, []);
 
   // Google / Gmail OAuth state (token stays strictly in RAM inside googleAuth.ts)
   const [googleUser, setGoogleUser] = useState<GoogleUserSummary | null>(null);
@@ -308,8 +333,26 @@ export default function App() {
     };
 
     try {
-      // 1. Prefer Gemini built directly into the user's signed-in device when permitted & available
-      if (consent?.consentDeviceGemini !== false) {
+      const currentKey = getUserGeminiApiKey();
+
+      // 1. If Cloud/AI processing is disabled and no device AI, fall back to offline template
+      if (!consent?.consentCloudAnonymizedCbt) {
+        if (consent?.consentDeviceGemini) {
+          const deviceReflection = await reflectWithDeviceGemini(
+            effectiveDeid.anonymizedText,
+            mode
+          );
+          if (deviceReflection) {
+            applyReflectionResult(deviceReflection);
+            return;
+          }
+        }
+        handleUseLocalOnlyTemplate(effectiveRaw);
+        return;
+      }
+
+      // 2. If user hasn't set a BYOK key yet but enabled on-device Gemini and device supports it, try device Gemini first
+      if (!currentKey && consent?.consentDeviceGemini) {
         const deviceReflection = await reflectWithDeviceGemini(
           effectiveDeid.anonymizedText,
           mode
@@ -320,58 +363,20 @@ export default function App() {
         }
       }
 
-      // 2. If Cloud processing is disabled and device Gemini isn't available, use local template
-      if (!consent?.consentCloudAnonymizedCbt) {
-        handleUseLocalOnlyTemplate(effectiveRaw);
-        return;
-      }
-
-      // 3. Fallback to secure server-side Gemini
-      const resp = await fetch('/api/cbt/reflect', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          anonymizedText: effectiveDeid.anonymizedText,
-          mode,
-        }),
-      });
-      const data = await resp.json();
-
-      if (!resp.ok) {
-        if (data.circuitBreaker) {
-          setInputSafety({
-            level: 3,
-            checkpoint: 'input_raw',
-            category: 'crisis_self_harm',
-            confidence: 0.99,
-            matchedSignals: ['Server secondary safety guard'],
-            failSafeTriggered: false,
-            otherHarmDetected: false,
-            disableImagery: true,
-            limitReflectionDepth: true,
-            triggerCircuitBreaker: true,
-            repeatedModerateTrend: false,
-            guidanceMessage: data.error,
-          });
-          return;
-        }
-        setApiError(
-          data.error ||
-            'ไม่สามารถเชื่อมต่อระบบวิเคราะห์ได้ในขณะนี้ คุณยังเลือกจัดโครงสร้างบนเครื่องเองได้ทันที'
-        );
-        return;
-      }
-
-      const reflection = data.reflection as CbtReflectionResult;
-      if (data.quota) {
-        setQuota((prev) => (prev ? { ...prev, ...data.quota } : prev));
-      }
-
+      // 3. Call Gemini SDK directly using user's BYOK key from localStorage ('user_gemini_api_key')
+      const reflection = await reflectWithByokGemini(effectiveDeid.anonymizedText, mode);
       applyReflectionResult(reflection);
-    } catch {
-      setApiError(
-        'ไม่สามารถเชื่อมต่ออินเทอร์เน็ตหรือเซิร์ฟเวอร์ได้ คุณยังกดจัดโครงสร้างบนเครื่องเองแบบออฟไลน์ได้'
-      );
+    } catch (err) {
+      if (err instanceof GeminiByokError) {
+        setApiError(err.message);
+        if (err.shouldOpenModal) {
+          openApiKeyModal(err.message);
+        }
+      } else {
+        setApiError(
+          'ไม่สามารถเชื่อมต่อ Gemini API ได้ในขณะนี้ คุณยังกดจัดโครงสร้างบนเครื่องเองแบบออฟไลน์ได้'
+        );
+      }
     } finally {
       setIsAnalyzing(false);
     }
@@ -398,7 +403,27 @@ export default function App() {
       'กำลังต้องการพื้นที่สงบและกำลังใจ';
 
     try {
-      if (consent?.consentDeviceGemini !== false) {
+      const currentKey = getUserGeminiApiKey();
+
+      if (!consent?.consentCloudAnonymizedCbt) {
+        if (consent?.consentDeviceGemini) {
+          const deviceTheme = await composeVisualWithDeviceGemini(
+            safeSourceText,
+            editedCbtResult.broad_emotional_need
+          );
+          if (deviceTheme) {
+            setEditedCbtResult((prev) =>
+              prev ? { ...prev, story_theme: deviceTheme, ai_source: 'device_gemini' } : prev
+            );
+            return;
+          }
+        }
+        const localTheme = inferStoryThemeFromText(safeSourceText);
+        setEditedCbtResult((prev) => (prev ? { ...prev, story_theme: localTheme } : prev));
+        return;
+      }
+
+      if (!currentKey && consent?.consentDeviceGemini) {
         const deviceTheme = await composeVisualWithDeviceGemini(
           safeSourceText,
           editedCbtResult.broad_emotional_need
@@ -411,43 +436,30 @@ export default function App() {
         }
       }
 
-      if (!consent?.consentCloudAnonymizedCbt) {
-        const localTheme = inferStoryThemeFromText(safeSourceText);
-        setEditedCbtResult((prev) => (prev ? { ...prev, story_theme: localTheme } : prev));
-        return;
-      }
-
-      const resp = await fetch('/api/visual/compose', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          anonymizedText: safeSourceText,
-          broadEmotionalNeed: editedCbtResult.broad_emotional_need,
-          previousSceneKey: editedCbtResult.story_theme?.scene_key,
-        }),
-      });
-      const data = await resp.json();
-
-      if (!resp.ok) {
-        setVisualError(data.error || 'ไม่สามารถสร้างภาพด้วย Gemini ฟรีได้ในขณะนี้');
-        return;
-      }
-
-      if (data.quota) {
-        setQuota((prev) => (prev ? { ...prev, ...data.quota } : prev));
-      }
+      const byokTheme = await composeVisualWithByokGemini(
+        safeSourceText,
+        editedCbtResult.broad_emotional_need,
+        editedCbtResult.story_theme?.scene_key
+      );
 
       setEditedCbtResult((prev) =>
         prev
           ? {
               ...prev,
-              story_theme: data.story_theme,
-              ai_source: 'free_cloud_gemini',
+              story_theme: byokTheme,
+              ai_source: 'user_byok_gemini',
             }
           : prev
       );
-    } catch {
-      setVisualError('ไม่สามารถเชื่อมต่อเพื่อสร้างภาพใหม่ได้ในขณะนี้ กรุณาลองอีกครั้ง');
+    } catch (err) {
+      if (err instanceof GeminiByokError) {
+        setVisualError(err.message);
+        if (err.shouldOpenModal) {
+          openApiKeyModal(err.message);
+        }
+      } else {
+        setVisualError('ไม่สามารถเชื่อมต่อเพื่อสร้างภาพใหม่ได้ในขณะนี้ กรุณาลองอีกครั้ง');
+      }
     } finally {
       setIsRegeneratingVisual(false);
     }
@@ -614,6 +626,22 @@ export default function App() {
   if (!consent) {
     return (
       <div className="min-h-screen bg-[#F4F7FB]">
+        <div className="mx-auto flex max-w-4xl justify-end px-4 pt-4 sm:px-6">
+          <button
+            type="button"
+            onClick={() => openApiKeyModal()}
+            aria-label="ตั้งค่า Gemini API Key"
+            className={`inline-flex min-h-[38px] items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+              userApiKey
+                ? 'border-[#A7F3D0] bg-[#ECFDF5] text-[#0F766E] hover:bg-[#D1FAE5]'
+                : 'border-[#FDE68A] bg-[#FFFBEB] text-[#B45309] hover:bg-[#FEF3C7]'
+            }`}
+          >
+            <KeyRound className="h-3.5 w-3.5" />
+            <span>{userApiKey ? 'API Key พร้อมใช้' : 'ตั้งค่า API Key'}</span>
+          </button>
+        </div>
+
         <OnboardingConsent
           onComplete={handleCompleteOnboarding}
           onOpenEmergency={() => setShowEmergencyModal(true)}
@@ -631,6 +659,13 @@ export default function App() {
             onHotlineTap={handleHotlineTap}
           />
         )}
+        <ApiKeySettingsModal
+          isOpen={showApiKeyModal}
+          currentKey={userApiKey}
+          errorMessage={apiKeyModalError}
+          onClose={() => setShowApiKeyModal(false)}
+          onKeyChanged={handleUserApiKeyChanged}
+        />
         <OfflineIndicator />
       </div>
     );
@@ -687,8 +722,23 @@ export default function App() {
             </button>
           </nav>
 
-          {/* Zone 3: 1 Primary safety action */}
-          <div className="shrink-0">
+          {/* Zone 3: Top-right API Key Settings & Primary safety action */}
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => openApiKeyModal()}
+              title={userApiKey ? 'แก้ไขหรือลบ Gemini API Key' : 'กรอก Gemini API Key'}
+              aria-label="ตั้งค่า Gemini API Key"
+              className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                userApiKey
+                  ? 'border-[#DCE4F2] bg-[#F8FAFD] text-[#162033] hover:bg-[#EEF4FF]'
+                  : 'border-[#FDE68A] bg-[#FFFBEB] text-[#B45309] hover:bg-[#FEF3C7]'
+              }`}
+            >
+              <KeyRound className={`h-4 w-4 ${userApiKey ? 'text-[#0F766E]' : 'text-[#B45309]'}`} />
+              <span className="hidden sm:inline">API Key</span>
+            </button>
+
             <button
               type="button"
               onClick={() => setShowEmergencyModal(true)}
@@ -763,6 +813,7 @@ export default function App() {
                     canSaveHistory={Boolean(consent.consentLocalEncryptedHistory)}
                     onSaveDirectThoughtRecord={handleSaveDirectThoughtRecord}
                     onOpenTherapistForm={() => setActiveTab('history')}
+                    onOpenApiKeyModal={openApiKeyModal}
                   />
                 )}
 
@@ -997,6 +1048,14 @@ export default function App() {
           onHotlineTap={handleHotlineTap}
         />
       )}
+
+      <ApiKeySettingsModal
+        isOpen={showApiKeyModal}
+        currentKey={userApiKey}
+        errorMessage={apiKeyModalError}
+        onClose={() => setShowApiKeyModal(false)}
+        onKeyChanged={handleUserApiKeyChanged}
+      />
 
       <OfflineIndicator />
     </div>

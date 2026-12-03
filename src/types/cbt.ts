@@ -160,7 +160,7 @@ export interface CbtReflectionResult {
   broad_emotional_need: BroadEmotionalNeed;
   gentle_next_step: string;
   story_theme?: StoryThemeVisual;
-  ai_source?: 'device_gemini' | 'free_cloud_gemini' | 'local_template';
+  ai_source?: 'device_gemini' | 'user_byok_gemini' | 'free_cloud_gemini' | 'local_template';
   limitedMode?: boolean;
 }
 

@@ -1,0 +1,693 @@
+import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import type {
+  BroadEmotionalNeed,
+  CbtReflectionResult,
+  CognitiveBiasItem,
+  StorySceneKey,
+  StoryThemeVisual,
+  StoryVisualBlueprint,
+  VisualAtmosphereEffect,
+  VisualSettingElement,
+  VisualTimeOfDay,
+} from '../types/cbt';
+import { getDefaultBlueprintForScene, inferStoryThemeFromText } from '../components/StoryThemeVisual';
+
+export const USER_GEMINI_KEY_STORAGE = 'user_gemini_api_key';
+
+export function getUserGeminiApiKey(): string {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return '';
+    return (window.localStorage.getItem(USER_GEMINI_KEY_STORAGE) ?? '').trim();
+  } catch {
+    return '';
+  }
+}
+
+export function hasUserGeminiApiKey(): boolean {
+  return getUserGeminiApiKey().length > 0;
+}
+
+export function saveUserGeminiApiKey(apiKey: string): string {
+  const cleaned = apiKey.trim();
+  if (typeof window !== 'undefined' && window.localStorage) {
+    if (cleaned) {
+      window.localStorage.setItem(USER_GEMINI_KEY_STORAGE, cleaned);
+    } else {
+      window.localStorage.removeItem(USER_GEMINI_KEY_STORAGE);
+    }
+  }
+  return cleaned;
+}
+
+export function deleteUserGeminiApiKey(): void {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.removeItem(USER_GEMINI_KEY_STORAGE);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export type GeminiByokErrorKind = 'missing_key' | 'invalid_key' | 'quota' | 'model' | 'transient';
+
+export class GeminiByokError extends Error {
+  kind: GeminiByokErrorKind;
+  shouldOpenModal: boolean;
+  statusCode?: number;
+
+  constructor(
+    message: string,
+    kind: GeminiByokErrorKind,
+    shouldOpenModal: boolean,
+    statusCode?: number
+  ) {
+    super(message);
+    this.name = 'GeminiByokError';
+    this.kind = kind;
+    this.shouldOpenModal = shouldOpenModal;
+    this.statusCode = statusCode;
+  }
+}
+
+function extractStatusCode(err: unknown): number | undefined {
+  if (err && typeof err === 'object') {
+    const rec = err as Record<string, unknown>;
+    if (typeof rec.status === 'number') return rec.status;
+    if (typeof rec.statusCode === 'number') return rec.statusCode;
+    if (typeof rec.code === 'number') return rec.code;
+  }
+  const msg = err instanceof Error ? err.message : String(err);
+  const match = msg.match(/\b(400|401|403|404|429|500|502|503)\b/);
+  return match ? Number(match[1]) : undefined;
+}
+
+export function classifyGeminiByokError(err: unknown): GeminiByokError {
+  if (err instanceof GeminiByokError) return err;
+
+  const raw = err instanceof Error ? err.message : String(err);
+  const upper = raw.toUpperCase();
+  const statusCode = extractStatusCode(err);
+
+  if (raw === 'MISSING_USER_API_KEY') {
+    return new GeminiByokError(
+      'ยังไม่ได้บันทึก Gemini API Key ในเครื่อง กรุณากรอก API Key ของคุณก่อนใช้งาน AI',
+      'missing_key',
+      true
+    );
+  }
+
+  if (
+    statusCode === 401 ||
+    statusCode === 403 ||
+    statusCode === 400 ||
+    upper.includes('API_KEY_INVALID') ||
+    upper.includes('API KEY NOT VALID') ||
+    upper.includes('PERMISSION_DENIED') ||
+    upper.includes('UNAUTHENTICATED') ||
+    upper.includes('INVALID_ARGUMENT')
+  ) {
+    return new GeminiByokError(
+      `Gemini API Key ไม่ถูกต้อง หรือไม่มีสิทธิ์ใช้งาน (${statusCode ?? '400/401/403'}) กรุณาตรวจสอบหรือเปลี่ยนคีย์ใหม่`,
+      'invalid_key',
+      true,
+      statusCode
+    );
+  }
+
+  if (
+    statusCode === 429 ||
+    upper.includes('RESOURCE_EXHAUSTED') ||
+    upper.includes('QUOTA') ||
+    upper.includes('RATE_LIMIT') ||
+    upper.includes('RATE LIMIT')
+  ) {
+    return new GeminiByokError(
+      'โควตาการใช้งาน Gemini API Key ของคุณเต็มชั่วคราว (429) กรุณารอสักครู่หรือเปลี่ยนใช้ API Key อื่น',
+      'quota',
+      true,
+      429
+    );
+  }
+
+  if (statusCode === 404 || upper.includes('NOT_FOUND')) {
+    return new GeminiByokError(
+      'ไม่พบรุ่นโมเดล Gemini ที่ระบุในขณะนี้ กรุณาลองใหม่อีกครั้งหรือใช้โหมดจัดโครงสร้างบนเครื่อง',
+      'model',
+      false,
+      404
+    );
+  }
+
+  return new GeminiByokError(
+    'ไม่สามารถเชื่อมต่อ Gemini API ได้ชั่วคราว คุณยังสามารถกด "จัดโครงสร้างบนเครื่องเอง" ได้ทันที',
+    'transient',
+    false,
+    statusCode
+  );
+}
+
+/**
+ * Always reads 'user_gemini_api_key' fresh from localStorage and creates a new GoogleGenAI client instance.
+ */
+export function createUserGeminiClient(): GoogleGenAI {
+  const apiKey = getUserGeminiApiKey();
+  if (!apiKey) {
+    throw new GeminiByokError(
+      'ยังไม่ได้บันทึก Gemini API Key ในเครื่อง กรุณากรอก API Key ของคุณก่อนใช้งาน AI',
+      'missing_key',
+      true
+    );
+  }
+  return new GoogleGenAI({ apiKey });
+}
+
+const FREE_GEMINI_MODELS = ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'] as const;
+
+const CBT_SYSTEM_INSTRUCTION_STANDARD = `คุณคือ "กระจกสะท้อนใจ" ของแอป KitArRai (คิดอะไร) ที่ช่วยประชาชนทั่วไปอายุ 18 ปีขึ้นไปเรียบเรียงความคิด อารมณ์ อาการทางกาย และพฤติกรรมจากข้อความที่ผ่านการปิดบังตัวตนอัตโนมัติแล้ว (เช่น [PERSON_1], [ORG_1])
+
+กฎเหล็กทางคลินิกและความปลอดภัย (ห้ามละเมิดเด็ดขาด):
+1. ห้ามวินิจฉัยโรค ห้ามระบุชื่อโรคทางจิตเวช ห้ามแนะนำหรือกล่าวถึงการใช้ยา และห้ามสัญญาผลการรักษา
+2. ห้ามตัดสินว่าความคิดของผู้ใช้ "ผิด" หรือ "บิดเบี้ยว" และห้ามใช้ศัพท์เทคนิคจิตเวชที่แข็งกระด้างในข้อความหลัก
+3. ใช้ภาษาไทยที่อบอุ่น สุภาพ เป็นมิตร และใช้ท่าทีเชิงสมมติฐาน/ร่วมสำรวจ
+4. คงรหัสแทนชื่อที่ปิดบังตัวตนไว้ตามเดิม (เช่น [PERSON_1]) ห้ามเดาชื่อจริงกลับมา
+5. **กฎสำคัญที่สุด — ห้ามแต่งเนื้อหา 5 Parts CBT เพิ่มเองเด็ดขาด (Strict Zero Fabrication):**
+   - สกัดเฉพาะข้อมูลที่ผู้ใช้ระบุไว้จริงในข้อความเท่านั้น ห้ามเดา ห้ามแต่งเติมสิ่งที่ผู้ใช้ไม่ได้เล่า
+   - situation: เฉพาะเหตุการณ์ที่ผู้ใช้เล่า หากไม่ได้เล่าสถานการณ์ให้คืน "" (สตริงว่าง)
+   - automatic_thoughts: เฉพาะความคิดหรือเสียงในใจที่ผู้ใช้เล่า หากไม่ได้เล่าให้คืน "" (สตริงว่าง)
+   - thought_belief_percent: ระดับความเชื่อในความคิดนี้ (0–100) **เฉพาะกรณีที่ผู้ใช้ระบุตัวเลขเปอร์เซ็นต์มาในข้อความเท่านั้น** หากไม่ได้ระบุตัวเลขให้คืน -1 ห้ามเดาตัวเลขเอง!
+   - emotions: สกัดเฉพาะอารมณ์ที่ผู้ใช้กล่าวถึงจริงเท่านั้น หากผู้ใช้ไม่ได้ระบุอารมณ์เลยให้คืน [] (อาเรย์ว่าง) และในแต่ละอารมณ์ intensity_10 ให้ใส่ตัวเลข 0–10 **เฉพาะเมื่อผู้ใช้ระบุคะแนนเต็ม 10 มาจริง** หากไม่ได้ระบุคะแนนให้คืน -1 ห้ามเดาคะแนนเอง!
+   - physical_sensations: เฉพาะอาการทางกายที่ผู้ใช้กล่าวถึงจริง หากไม่ได้กล่าวถึงเลยให้คืน "" (สตริงว่าง)
+   - behaviors_or_urges: เฉพาะพฤติกรรมหรือวิธีจัดการความคิดและอารมณ์ที่ผู้ใช้กล่าวถึงจริง หากไม่ได้กล่าวถึงเลยให้คืน "" (สตริงว่าง)
+6. ในช่อง story_theme ให้เลือกธีมภาพบรรยากาศและออกแบบ visual_blueprint ตามบริบทเรื่องราวที่เล่ามา (ไม่มีบุคคล ไม่มีภาพรุนแรง ไม่มีของมีคม/อันตราย ใช้โทนสีสงบสบายตา) โดยระบุ time_of_day, โค้ดสี HEX ที่กลมกลืน (sky_top_hex, sky_bottom_hex, glow_hex, horizon_hex), atmosphere_effect, setting_elements 3-5 อย่าง และ focal_summary_th
+7. ในช่อง broad_emotional_need ให้เลือกเพียงหนึ่งใน 4 ค่าเท่านั้น: "grounding" | "warmth_rest" | "release_calm" | "hope_space"
+8. ใน gentle_next_step ให้เสนอมุมมองหรือก้าวเล็กๆ ที่อ่อนโยน 1–2 ประโยค (Anti-Toxic Positivity)
+9. ในช่อง cognitive_biases ให้สกัดอคติทางความคิดที่สังเกตได้จริงจากคำพูดในข้อความ (0–3 ข้อ หากไม่ปรากฏชัดเจนให้คืน []) โดยไม่ตัดสินว่าผิด`;
+
+const CBT_SYSTEM_INSTRUCTION_LIMITED = `${CBT_SYSTEM_INSTRUCTION_STANDARD}
+
+โหมดความปลอดภัยระดับจำกัด (Limited / Low-Stimulation Mode):
+- ผู้ใช้อยู่ในภาวะเปราะบางหรือมีความหนักใจสูง ห้ามตั้งคำถามเจาะลึกถึงบาดแผลทางใจหรือเหตุการณ์สะเทือนใจ
+- เน้นการรับฟังอย่างสงบ สั้น กระชับ ยอมรับความรู้สึกปัจจุบัน และชวนดูแลความปลอดภัยเฉพาะหน้าหรือพักผ่อนเบาๆ เท่านั้น
+- ในโหมดนี้ให้คืน cognitive_biases เป็นอาเรย์ว่าง [] หรืออย่างมาก 1 ข้อที่อ่อนโยนมากที่สุด
+- ช่อง gentle_next_step ให้เน้นการอยู่ใกล้คนที่ไว้ใจ การพักกาย หรือติดต่อผู้เชี่ยวชาญ/สายด่วน 1323 อย่างอ่อนโยน`;
+
+const VISUAL_BLUEPRINT_SCHEMA = {
+  type: Type.OBJECT,
+  description: 'โครงสร้างองค์ประกอบภาพบรรยากาศที่ปลอดภัยและสอดคล้องกับเรื่องราว ไม่มีบุคคล',
+  properties: {
+    time_of_day: {
+      type: Type.STRING,
+      description: 'เลือกหนึ่งค่า: morning | afternoon | twilight | night | overcast',
+    },
+    sky_top_hex: {
+      type: Type.STRING,
+      description: 'โค้ดสี HEX ด้านบนของท้องฟ้า/ฉากหลัง โทนนุ่มนวล เช่น #1E293B หรือ #BFDBFE',
+    },
+    sky_bottom_hex: {
+      type: Type.STRING,
+      description: 'โค้ดสี HEX ด้านล่างของท้องฟ้า/ฉากหลัง โทนนุ่มนวล เช่น #FDE68A หรือ #E0E7FF',
+    },
+    glow_hex: {
+      type: Type.STRING,
+      description: 'โค้ดสี HEX ของแสงเรือง/แสงโคมไฟ/แสงอาทิตย์ เช่น #FDBA74 หรือ #FDE047',
+    },
+    horizon_hex: {
+      type: Type.STRING,
+      description: 'โค้ดสี HEX ของพื้น/เนินเขา/ขอบโต๊ะ เช่น #334155 หรือ #475569',
+    },
+    atmosphere_effect: {
+      type: Type.STRING,
+      description: 'เลือกหนึ่งค่า: sunbeams | rain | stars | fireflies | mist | leaves | bokeh | calm',
+    },
+    setting_elements: {
+      type: Type.ARRAY,
+      description:
+        'เลือก 3-5 องค์ประกอบจาก: window_frame, desk_lamp, warm_mug, books_stack, potted_plant, rain_clouds, distant_hills, lanterns, curtains, calm_water, crescent_moon, notebook, vinyl_player, tea_steam',
+      items: {
+        type: Type.STRING,
+      },
+    },
+    focal_summary_th: {
+      type: Type.STRING,
+      description: 'คำอธิบายภาพสั้นๆ 1 ประโยคที่สะท้อนฉากปลอดภัยตามเรื่องที่เล่า',
+    },
+  },
+  required: [
+    'time_of_day',
+    'sky_top_hex',
+    'sky_bottom_hex',
+    'glow_hex',
+    'horizon_hex',
+    'atmosphere_effect',
+    'setting_elements',
+    'focal_summary_th',
+  ],
+};
+
+const STORY_THEME_SCHEMA = {
+  type: Type.OBJECT,
+  description: 'ธีมภาพประกอบและองค์ประกอบภาพตามบริบทของเรื่องราวที่ผู้ใช้เล่า',
+  properties: {
+    scene_key: {
+      type: Type.STRING,
+      description:
+        'เลือกหนึ่งค่า: work_desk | study_books | rainy_window | social_cafe | night_overthink | home_quiet | city_commute | dawn_horizon',
+    },
+    title_th: {
+      type: Type.STRING,
+      description: 'ชื่อธีมภาพสั้นๆ ภาษาไทยที่สะท้อนเรื่องที่เล่า เช่น โต๊ะทำงานใต้แสงโคมไฟยามเย็น',
+    },
+    mood_caption_th: {
+      type: Type.STRING,
+      description: 'คำบรรยายบรรยากาศของภาพ 1 ประโยคที่เข้าใจอารมณ์ของเรื่องราว',
+    },
+    accent_color: {
+      type: Type.STRING,
+      description: 'โค้ดสี HEX โทนสงบ เช่น #3B5BDB หรือ #0F766E',
+    },
+    visual_blueprint: VISUAL_BLUEPRINT_SCHEMA,
+  },
+  required: ['scene_key', 'title_th', 'mood_caption_th', 'accent_color', 'visual_blueprint'],
+};
+
+const CBT_RESPONSE_SCHEMA = {
+  type: Type.OBJECT,
+  properties: {
+    situation: {
+      type: Type.STRING,
+      description: 'สรุปสถานการณ์เฉพาะที่ผู้ใช้เล่าจริง หากไม่ได้ระบุให้คืน ""',
+    },
+    automatic_thoughts: {
+      type: Type.STRING,
+      description: 'ความคิดหรือเสียงในใจเฉพาะที่ผู้ใช้เล่าจริง หากไม่ได้ระบุให้คืน ""',
+    },
+    thought_belief_percent: {
+      type: Type.INTEGER,
+      description: 'ระดับความเชื่อในความคิด (0-100) เฉพาะเมื่อผู้ใช้ระบุตัวเลขไว้ชัดเจน หากไม่ได้ระบุให้คืน -1',
+    },
+    cognitive_biases: {
+      type: Type.ARRAY,
+      description: 'รายการอคติทางความคิดที่สังเกตได้จริงจากข้อความ 0-3 ข้อ',
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          name_th: {
+            type: Type.STRING,
+            description: 'ชื่ออคติทางความคิดภาษาไทยพร้อมวงเล็บอังกฤษ',
+          },
+          clue_from_text: {
+            type: Type.STRING,
+            description: 'ส่วนของข้อความที่ชวนให้สังเกตเห็นรูปแบบนี้',
+          },
+          gentle_reframe_question: {
+            type: Type.STRING,
+            description: 'คำถามชวนสำรวจมุมมองอย่างอ่อนโยน 1 ประโยค',
+          },
+        },
+        required: ['name_th', 'clue_from_text', 'gentle_reframe_question'],
+      },
+    },
+    emotions: {
+      type: Type.ARRAY,
+      description: 'รายการอารมณ์ที่ผู้ใช้ระบุจริงเท่านั้น หากไม่ได้กล่าวถึงอารมณ์ให้คืน []',
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          label: { type: Type.STRING, description: 'ชื่ออารมณ์ตามที่ผู้ใช้เล่า' },
+          intensity_10: {
+            type: Type.INTEGER,
+            description: 'คะแนนเต็ม 10 เฉพาะเมื่อผู้ใช้ระบุคะแนนไว้จริง หากไม่ได้ระบุคะแนนให้คืน -1',
+          },
+        },
+        required: ['label', 'intensity_10'],
+      },
+    },
+    physical_sensations: {
+      type: Type.STRING,
+      description: 'อาการทางกายที่ผู้ใช้กล่าวถึงจริง หากไม่ได้กล่าวถึงให้คืน ""',
+    },
+    behaviors_or_urges: {
+      type: Type.STRING,
+      description: 'พฤติกรรมหรือวิธีจัดการที่ผู้ใช้กล่าวถึงจริง หากไม่ได้กล่าวถึงให้คืน ""',
+    },
+    empathic_reflection: {
+      type: Type.STRING,
+      description: 'ข้อความสะท้อนความเข้าใจแบบ Reflective Mirror 2-3 ประโยค',
+    },
+    broad_emotional_need: {
+      type: Type.STRING,
+      description: 'เลือกเพียงหนึ่งค่า: grounding | warmth_rest | release_calm | hope_space',
+    },
+    gentle_next_step: {
+      type: Type.STRING,
+      description: 'ก้าวเล็กๆ ที่อ่อนโยน 1-2 ประโยค',
+    },
+    story_theme: STORY_THEME_SCHEMA,
+  },
+  required: [
+    'situation',
+    'automatic_thoughts',
+    'thought_belief_percent',
+    'cognitive_biases',
+    'emotions',
+    'physical_sensations',
+    'behaviors_or_urges',
+    'empathic_reflection',
+    'broad_emotional_need',
+    'gentle_next_step',
+    'story_theme',
+  ],
+};
+
+function extractJsonObjectString(raw: string): string {
+  const trimmed = raw
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  const firstBrace = trimmed.indexOf('{');
+  const lastBrace = trimmed.lastIndexOf('}');
+  if (firstBrace >= 0 && lastBrace > firstBrace) {
+    return trimmed.slice(firstBrace, lastBrace + 1);
+  }
+  return trimmed;
+}
+
+const ALLOWED_SCENE_KEYS = new Set<StorySceneKey>([
+  'work_desk',
+  'study_books',
+  'rainy_window',
+  'social_cafe',
+  'night_overthink',
+  'home_quiet',
+  'city_commute',
+  'dawn_horizon',
+]);
+const ALLOWED_TIMES = new Set<VisualTimeOfDay>([
+  'morning',
+  'afternoon',
+  'twilight',
+  'night',
+  'overcast',
+]);
+const ALLOWED_EFFECTS = new Set<VisualAtmosphereEffect>([
+  'sunbeams',
+  'rain',
+  'stars',
+  'fireflies',
+  'mist',
+  'leaves',
+  'bokeh',
+  'calm',
+]);
+const ALLOWED_ELEMENTS = new Set<VisualSettingElement>([
+  'window_frame',
+  'desk_lamp',
+  'warm_mug',
+  'books_stack',
+  'potted_plant',
+  'rain_clouds',
+  'distant_hills',
+  'lanterns',
+  'curtains',
+  'calm_water',
+  'crescent_moon',
+  'notebook',
+  'vinyl_player',
+  'tea_steam',
+]);
+
+function validHex(val: unknown, fallback: string): string {
+  if (typeof val === 'string' && /^#[0-9a-fA-F]{6}$/.test(val.trim())) {
+    return val.trim();
+  }
+  return fallback;
+}
+
+function sanitizeStoryTheme(rawThemeObj: unknown, fallbackText: string): StoryThemeVisual {
+  const fallbackTheme = inferStoryThemeFromText(fallbackText);
+  const st =
+    rawThemeObj && typeof rawThemeObj === 'object'
+      ? (rawThemeObj as Record<string, unknown>)
+      : null;
+  const rawSceneKey = String(st?.scene_key || '') as StorySceneKey;
+  const sceneKey = ALLOWED_SCENE_KEYS.has(rawSceneKey) ? rawSceneKey : fallbackTheme.scene_key;
+  const defaultBlueprint = getDefaultBlueprintForScene(sceneKey);
+
+  const vb =
+    st?.visual_blueprint && typeof st.visual_blueprint === 'object'
+      ? (st.visual_blueprint as Record<string, unknown>)
+      : null;
+
+  const rawElements = Array.isArray(vb?.setting_elements)
+    ? vb.setting_elements
+        .map((item) => String(item || '').trim() as VisualSettingElement)
+        .filter((item) => ALLOWED_ELEMENTS.has(item))
+        .slice(0, 5)
+    : [];
+
+  const visualBlueprint: StoryVisualBlueprint = {
+    time_of_day: ALLOWED_TIMES.has(String(vb?.time_of_day) as VisualTimeOfDay)
+      ? (String(vb?.time_of_day) as VisualTimeOfDay)
+      : defaultBlueprint.time_of_day,
+    sky_top_hex: validHex(vb?.sky_top_hex, defaultBlueprint.sky_top_hex),
+    sky_bottom_hex: validHex(vb?.sky_bottom_hex, defaultBlueprint.sky_bottom_hex),
+    glow_hex: validHex(vb?.glow_hex, defaultBlueprint.glow_hex),
+    horizon_hex: validHex(vb?.horizon_hex, defaultBlueprint.horizon_hex),
+    atmosphere_effect: ALLOWED_EFFECTS.has(
+      String(vb?.atmosphere_effect) as VisualAtmosphereEffect
+    )
+      ? (String(vb?.atmosphere_effect) as VisualAtmosphereEffect)
+      : defaultBlueprint.atmosphere_effect,
+    setting_elements: rawElements.length > 0 ? rawElements : defaultBlueprint.setting_elements,
+    focal_summary_th:
+      typeof vb?.focal_summary_th === 'string' && vb.focal_summary_th.trim()
+        ? vb.focal_summary_th.trim().slice(0, 140)
+        : defaultBlueprint.focal_summary_th,
+  };
+
+  return {
+    scene_key: sceneKey,
+    title_th:
+      typeof st?.title_th === 'string' && st.title_th.trim()
+        ? st.title_th.trim().slice(0, 80)
+        : fallbackTheme.title_th,
+    mood_caption_th:
+      typeof st?.mood_caption_th === 'string' && st.mood_caption_th.trim()
+        ? st.mood_caption_th.trim().slice(0, 180)
+        : fallbackTheme.mood_caption_th,
+    accent_color: validHex(st?.accent_color, fallbackTheme.accent_color),
+    visual_blueprint: visualBlueprint,
+  };
+}
+
+async function generateStructuredJsonWithUserKey(
+  userPrompt: string,
+  systemInstruction: string,
+  responseSchema: Record<string, unknown>
+): Promise<string> {
+  // Always instantiate a fresh GoogleGenAI client reading 'user_gemini_api_key' from localStorage
+  const ai = createUserGeminiClient();
+  let lastClassified: GeminiByokError | null = null;
+
+  for (const modelName of FREE_GEMINI_MODELS) {
+    try {
+      const response = await ai.models.generateContent({
+        model: modelName,
+        contents: userPrompt,
+        config: {
+          systemInstruction,
+          responseMimeType: 'application/json',
+          responseSchema,
+          ...(modelName === 'gemini-4-hydrogen'
+            ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+            : {}),
+        },
+      });
+      const text = (response.text ?? '').trim();
+      if (text) {
+        return text;
+      }
+    } catch (err) {
+      const classified = classifyGeminiByokError(err);
+      lastClassified = classified;
+      if (classified.kind === 'missing_key' || classified.kind === 'invalid_key') {
+        throw classified;
+      }
+      if (classified.kind === 'quota' && modelName === FREE_GEMINI_MODELS[FREE_GEMINI_MODELS.length - 1]) {
+        throw classified;
+      }
+      // Try next fallback model on transient or first-model quota/404 errors
+    }
+  }
+
+  throw (
+    lastClassified ??
+    new GeminiByokError(
+      'ไม่สามารถเชื่อมต่อ Gemini API ได้ในขณะนี้ กรุณาลองอีกครั้ง',
+      'transient',
+      false
+    )
+  );
+}
+
+export async function reflectWithByokGemini(
+  anonymizedText: string,
+  mode: 'standard' | 'limited'
+): Promise<CbtReflectionResult> {
+  const systemInstruction =
+    mode === 'limited' ? CBT_SYSTEM_INSTRUCTION_LIMITED : CBT_SYSTEM_INSTRUCTION_STANDARD;
+
+  const rawText = await generateStructuredJsonWithUserKey(
+    `ข้อความที่ผ่านการปิดบังตัวตนอัตโนมัติแล้ว:\n"""\n${anonymizedText.trim()}\n"""`,
+    systemInstruction,
+    CBT_RESPONSE_SCHEMA
+  );
+
+  const parsed = JSON.parse(extractJsonObjectString(rawText)) as Record<string, unknown>;
+  const cleanMissingSentinel = (val: unknown): string => {
+    const s = typeof val === 'string' ? val.trim() : '';
+    if (!s || /^ยังไม่ได้(ระบุ|กล่าวถึง)/i.test(s)) return '';
+    return s;
+  };
+
+  const allowedNeeds = new Set<BroadEmotionalNeed>([
+    'grounding',
+    'warmth_rest',
+    'release_calm',
+    'hope_space',
+  ]);
+  const rawNeed = String(parsed.broad_emotional_need || '') as BroadEmotionalNeed;
+  const broadEmotionalNeed: BroadEmotionalNeed = allowedNeeds.has(rawNeed)
+    ? rawNeed
+    : 'grounding';
+
+  const rawBelief = Number(parsed.thought_belief_percent);
+  const thoughtBeliefPercent =
+    parsed.thought_belief_percent !== null &&
+    parsed.thought_belief_percent !== undefined &&
+    Number.isFinite(rawBelief) &&
+    rawBelief >= 0 &&
+    rawBelief <= 100
+      ? Math.round(rawBelief)
+      : null;
+
+  const emotions = Array.isArray(parsed.emotions)
+    ? parsed.emotions
+        .slice(0, 4)
+        .filter(
+          (e): e is { label: string; intensity_10?: number | null } =>
+            Boolean(e) &&
+            typeof e === 'object' &&
+            'label' in e &&
+            typeof (e as { label?: unknown }).label === 'string' &&
+            String((e as { label?: unknown }).label).trim().length > 0
+        )
+        .map((e) => {
+          const raw10 =
+            e.intensity_10 === null || e.intensity_10 === undefined ? NaN : Number(e.intensity_10);
+          const valid10 =
+            Number.isFinite(raw10) && raw10 >= 0 && raw10 <= 10 ? Math.round(raw10) : null;
+          return {
+            label: e.label.trim().slice(0, 40),
+            intensity_10: valid10,
+            suggested_intensity: valid10 !== null ? valid10 * 10 : 0,
+          };
+        })
+    : [];
+
+  const cognitiveBiases: CognitiveBiasItem[] = Array.isArray(parsed.cognitive_biases)
+    ? parsed.cognitive_biases
+        .slice(0, mode === 'limited' ? 1 : 3)
+        .filter(
+          (b): b is { name_th: string; clue_from_text?: string; gentle_reframe_question?: string } =>
+            Boolean(b) &&
+            typeof b === 'object' &&
+            'name_th' in b &&
+            typeof (b as { name_th?: unknown }).name_th === 'string' &&
+            String((b as { name_th?: unknown }).name_th).trim().length > 0
+        )
+        .map((b) => ({
+          name_th: b.name_th.trim().slice(0, 100),
+          clue_from_text: String(b.clue_from_text || '').trim().slice(0, 240),
+          gentle_reframe_question: String(b.gentle_reframe_question || '').trim().slice(0, 260),
+        }))
+    : [];
+
+  return {
+    situation: cleanMissingSentinel(parsed.situation),
+    automatic_thoughts: cleanMissingSentinel(parsed.automatic_thoughts),
+    thought_belief_percent: thoughtBeliefPercent,
+    cognitive_biases: cognitiveBiases,
+    emotions,
+    physical_sensations: cleanMissingSentinel(parsed.physical_sensations),
+    behaviors_or_urges: cleanMissingSentinel(parsed.behaviors_or_urges),
+    empathic_reflection:
+      typeof parsed.empathic_reflection === 'string' && parsed.empathic_reflection.trim()
+        ? parsed.empathic_reflection.trim()
+        : 'ขอบคุณที่เล่าเรื่องราวนี้ออกมา คุณสามารถตรวจสอบและปรับแก้รายละเอียดแต่ละส่วนในแผนภาพด้านบนได้ตามต้องการ',
+    broad_emotional_need: broadEmotionalNeed,
+    gentle_next_step:
+      typeof parsed.gentle_next_step === 'string' && parsed.gentle_next_step.trim()
+        ? parsed.gentle_next_step.trim()
+        : 'ลองให้เวลากับตัวเองได้พักหายใจช้าๆ สักครู่ และค่อยๆ สำรวจสิ่งที่อยู่ตรงหน้าทีละก้าว',
+    story_theme: sanitizeStoryTheme(parsed.story_theme, anonymizedText),
+    ai_source: 'user_byok_gemini',
+    limitedMode: mode === 'limited',
+  };
+}
+
+export async function composeVisualWithByokGemini(
+  anonymizedText: string,
+  broadEmotionalNeed: BroadEmotionalNeed,
+  previousSceneKey?: string
+): Promise<StoryThemeVisual> {
+  const visualSystemInstruction = `คุณคือนักออกแบบฉากภาพบรรยากาศบำบัดของแอป KitArRai (คิดอะไร)
+หน้าที่ของคุณคือวิเคราะห์เนื้อหาที่ผ่านการปิดบังตัวตนแล้ว และออกแบบ "ภาพฉากสถานที่ปลอดภัยและบรรยากาศ" เป็น JSON ตาม schema ที่กำหนด
+กฎความปลอดภัย:
+1. ห้ามมีบุคคล ใบหน้า ร่างกายคน สิ่งของอันตราย ของมีคม อาวุธ ยา หรือภาพรุนแรงเด็ดขาด
+2. เลือกโทนสี HEX ที่กลมกลืน นุ่มนวล สบายตา สะท้อนอารมณ์และความหวังอย่างอ่อนโยน
+3. เลือก setting_elements 3-5 อย่างที่เข้ากับเรื่องราวจริง และสร้างสรรค์มุมมองใหม่ที่แตกต่างจากเดิมเล็กน้อยหากมี previousSceneKey`;
+
+  const rawVisual = await generateStructuredJsonWithUserKey(
+    `บริบทเรื่องราว (ปิดบังตัวตนแล้ว):\n"""\n${anonymizedText.trim().slice(0, 1500)}\n"""\nความต้องการทางใจหลัก: ${broadEmotionalNeed}\nฉากก่อนหน้า: ${previousSceneKey || 'none'}`,
+    visualSystemInstruction,
+    STORY_THEME_SCHEMA
+  );
+
+  const parsedTheme = JSON.parse(extractJsonObjectString(rawVisual)) as Record<string, unknown>;
+  return sanitizeStoryTheme(parsedTheme, anonymizedText);
+}
+
+export async function transcribeAudioWithByokGemini(
+  audioBase64: string,
+  mimeType: string
+): Promise<{ transcript: string; confidence: number }> {
+  const ai = createUserGeminiClient();
+  try {
+    const response = await ai.models.generateContent({
+      model: 'gemini-3.5-transcribe',
+      contents: {
+        parts: [
+          {
+            inlineData: {
+              mimeType: mimeType || 'audio/webm',
+              data: audioBase64,
+            },
+          },
+          {
+            text: 'ถอดความเสียงภาษาไทยนี้เป็นข้อความตรงตามคำพูด ไม่ต้องสรุปหรือแต่งเติม หากไม่มีเสียงพูดให้ตอบว่า ""',
+          },
+        ],
+      },
+    });
+    const transcript = (response.text ?? '').trim();
+    return {
+      transcript,
+      confidence: transcript.length > 0 ? 0.85 : 0.35,
+    };
+  } catch (err) {
+    throw classifyGeminiByokError(err);
+  }
+}

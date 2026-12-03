@@ -2,7 +2,7 @@
 
 @layer base {
   :root {
-    --font-sans: 'Play', 'Noto Sans Thai', system-ui, -apple-system, sans-serif;
+    --font-sans: 'Bai Jamjuree', 'Noto Sans Thai', system-ui, -apple-system, sans-serif;
     --font-mono: 'IBM Plex Mono', monospace;
   }
 
@@ -20,7 +20,7 @@
 }
 
 .font-play {
-  font-family: 'Play', 'Noto Sans Thai', sans-serif;
+  font-family: 'Bai Jamjuree', 'Noto Sans Thai', sans-serif;
 }
 
 .tabular-nums {

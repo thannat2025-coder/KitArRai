@@ -1056,23 +1056,24 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                         <button
                           type="button"
                           onClick={() => toggleMissingVoice('situation')}
-                          className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
-                            listeningField === 'situation'
-                              ? 'bg-[#DC2626] text-white'
-                              : 'border border-[#DCE4F2] bg-[#F8FAFD] text-[#3B5BDB] hover:bg-[#EEF4FF]'
-                          }`}
+                          className="inline-flex items-center gap-2 text-xs font-semibold"
                         >
-                          {listeningField === 'situation' ? (
-                            <>
-                              <Square className="h-3 w-3 fill-current" />
-                              กำลังฟัง... กดเพื่อหยุด
-                            </>
-                          ) : (
-                            <>
-                              <Mic className="h-3.5 w-3.5" />
-                              พูดบันทึกเพิ่ม
-                            </>
-                          )}
+                          <span
+                            className={`flex h-10 w-10 items-center justify-center rounded-full text-white shadow-xs transition-all ${
+                              listeningField === 'situation'
+                                ? 'animate-pulse bg-[#DC2626] ring-3 ring-[#FECACA]'
+                                : 'bg-gradient-to-br from-[#F97316] to-[#E11D48] ring-3 ring-[#FFEDD5] hover:scale-105'
+                            }`}
+                          >
+                            {listeningField === 'situation' ? (
+                              <Square className="h-3.5 w-3.5 fill-current" />
+                            ) : (
+                              <Mic className="h-4 w-4" />
+                            )}
+                          </span>
+                          <span className={listeningField === 'situation' ? 'text-[#DC2626]' : 'text-[#9A3412]'}>
+                            {listeningField === 'situation' ? 'กำลังฟัง... แตะหยุด' : 'กดพูดเพิ่ม'}
+                          </span>
                         </button>
                       )}
                     </div>
@@ -1116,23 +1117,28 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                         <button
                           type="button"
                           onClick={() => toggleMissingVoice('automatic_thoughts')}
-                          className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
-                            listeningField === 'automatic_thoughts'
-                              ? 'bg-[#DC2626] text-white'
-                              : 'border border-[#DCE4F2] bg-[#F8FAFD] text-[#3B5BDB] hover:bg-[#EEF4FF]'
-                          }`}
+                          className="inline-flex items-center gap-2 text-xs font-semibold"
                         >
-                          {listeningField === 'automatic_thoughts' ? (
-                            <>
-                              <Square className="h-3 w-3 fill-current" />
-                              กำลังฟัง... กดเพื่อหยุด
-                            </>
-                          ) : (
-                            <>
-                              <Mic className="h-3.5 w-3.5" />
-                              พูดบันทึกเพิ่ม
-                            </>
-                          )}
+                          <span
+                            className={`flex h-10 w-10 items-center justify-center rounded-full text-white shadow-xs transition-all ${
+                              listeningField === 'automatic_thoughts'
+                                ? 'animate-pulse bg-[#DC2626] ring-3 ring-[#FECACA]'
+                                : 'bg-gradient-to-br from-[#F97316] to-[#E11D48] ring-3 ring-[#FFEDD5] hover:scale-105'
+                            }`}
+                          >
+                            {listeningField === 'automatic_thoughts' ? (
+                              <Square className="h-3.5 w-3.5 fill-current" />
+                            ) : (
+                              <Mic className="h-4 w-4" />
+                            )}
+                          </span>
+                          <span
+                            className={
+                              listeningField === 'automatic_thoughts' ? 'text-[#DC2626]' : 'text-[#9A3412]'
+                            }
+                          >
+                            {listeningField === 'automatic_thoughts' ? 'กำลังฟัง... แตะหยุด' : 'กดพูดเพิ่ม'}
+                          </span>
                         </button>
                       )}
                     </div>
@@ -1199,23 +1205,28 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                         <button
                           type="button"
                           onClick={() => toggleMissingVoice('newEmotionLabel')}
-                          className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
-                            listeningField === 'newEmotionLabel'
-                              ? 'bg-[#DC2626] text-white'
-                              : 'border border-[#DCE4F2] bg-[#F8FAFD] text-[#B45309] hover:bg-[#FFFBEB]'
-                          }`}
+                          className="inline-flex items-center gap-2 text-xs font-semibold"
                         >
-                          {listeningField === 'newEmotionLabel' ? (
-                            <>
-                              <Square className="h-3 w-3 fill-current" />
-                              กำลังฟัง... กดเพื่อหยุด
-                            </>
-                          ) : (
-                            <>
-                              <Mic className="h-3.5 w-3.5" />
-                              พูดชื่ออารมณ์
-                            </>
-                          )}
+                          <span
+                            className={`flex h-10 w-10 items-center justify-center rounded-full text-white shadow-xs transition-all ${
+                              listeningField === 'newEmotionLabel'
+                                ? 'animate-pulse bg-[#DC2626] ring-3 ring-[#FECACA]'
+                                : 'bg-gradient-to-br from-[#F97316] to-[#E11D48] ring-3 ring-[#FFEDD5] hover:scale-105'
+                            }`}
+                          >
+                            {listeningField === 'newEmotionLabel' ? (
+                              <Square className="h-3.5 w-3.5 fill-current" />
+                            ) : (
+                              <Mic className="h-4 w-4" />
+                            )}
+                          </span>
+                          <span
+                            className={
+                              listeningField === 'newEmotionLabel' ? 'text-[#DC2626]' : 'text-[#9A3412]'
+                            }
+                          >
+                            {listeningField === 'newEmotionLabel' ? 'กำลังฟัง... แตะหยุด' : 'กดพูดชื่ออารมณ์'}
+                          </span>
                         </button>
                       )}
                     </div>
@@ -1301,23 +1312,28 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                         <button
                           type="button"
                           onClick={() => toggleMissingVoice('physical_sensations')}
-                          className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
-                            listeningField === 'physical_sensations'
-                              ? 'bg-[#DC2626] text-white'
-                              : 'border border-[#DCE4F2] bg-[#F8FAFD] text-[#0F766E] hover:bg-[#ECFDF5]'
-                          }`}
+                          className="inline-flex items-center gap-2 text-xs font-semibold"
                         >
-                          {listeningField === 'physical_sensations' ? (
-                            <>
-                              <Square className="h-3 w-3 fill-current" />
-                              กำลังฟัง... กดเพื่อหยุด
-                            </>
-                          ) : (
-                            <>
-                              <Mic className="h-3.5 w-3.5" />
-                              พูดบันทึกเพิ่ม
-                            </>
-                          )}
+                          <span
+                            className={`flex h-10 w-10 items-center justify-center rounded-full text-white shadow-xs transition-all ${
+                              listeningField === 'physical_sensations'
+                                ? 'animate-pulse bg-[#DC2626] ring-3 ring-[#FECACA]'
+                                : 'bg-gradient-to-br from-[#F97316] to-[#E11D48] ring-3 ring-[#FFEDD5] hover:scale-105'
+                            }`}
+                          >
+                            {listeningField === 'physical_sensations' ? (
+                              <Square className="h-3.5 w-3.5 fill-current" />
+                            ) : (
+                              <Mic className="h-4 w-4" />
+                            )}
+                          </span>
+                          <span
+                            className={
+                              listeningField === 'physical_sensations' ? 'text-[#DC2626]' : 'text-[#9A3412]'
+                            }
+                          >
+                            {listeningField === 'physical_sensations' ? 'กำลังฟัง... แตะหยุด' : 'กดพูดเพิ่ม'}
+                          </span>
                         </button>
                       )}
                     </div>
@@ -1380,23 +1396,28 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                         <button
                           type="button"
                           onClick={() => toggleMissingVoice('behaviors_or_urges')}
-                          className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
-                            listeningField === 'behaviors_or_urges'
-                              ? 'bg-[#DC2626] text-white'
-                              : 'border border-[#DCE4F2] bg-[#F8FAFD] text-[#6D28D9] hover:bg-[#F5F3FF]'
-                          }`}
+                          className="inline-flex items-center gap-2 text-xs font-semibold"
                         >
-                          {listeningField === 'behaviors_or_urges' ? (
-                            <>
-                              <Square className="h-3 w-3 fill-current" />
-                              กำลังฟัง... กดเพื่อหยุด
-                            </>
-                          ) : (
-                            <>
-                              <Mic className="h-3.5 w-3.5" />
-                              พูดบันทึกเพิ่ม
-                            </>
-                          )}
+                          <span
+                            className={`flex h-10 w-10 items-center justify-center rounded-full text-white shadow-xs transition-all ${
+                              listeningField === 'behaviors_or_urges'
+                                ? 'animate-pulse bg-[#DC2626] ring-3 ring-[#FECACA]'
+                                : 'bg-gradient-to-br from-[#F97316] to-[#E11D48] ring-3 ring-[#FFEDD5] hover:scale-105'
+                            }`}
+                          >
+                            {listeningField === 'behaviors_or_urges' ? (
+                              <Square className="h-3.5 w-3.5 fill-current" />
+                            ) : (
+                              <Mic className="h-4 w-4" />
+                            )}
+                          </span>
+                          <span
+                            className={
+                              listeningField === 'behaviors_or_urges' ? 'text-[#DC2626]' : 'text-[#9A3412]'
+                            }
+                          >
+                            {listeningField === 'behaviors_or_urges' ? 'กำลังฟัง... แตะหยุด' : 'กดพูดเพิ่ม'}
+                          </span>
                         </button>
                       )}
                     </div>

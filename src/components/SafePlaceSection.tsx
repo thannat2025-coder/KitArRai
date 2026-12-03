@@ -627,46 +627,44 @@ export const SafePlaceGachaSidebarCard: React.FC<{
       {/* Draw Trigger / Capsule Area */}
       <div className="mt-4 rounded-2xl border border-[#D8E5FA] bg-gradient-to-b from-[#F8FAFE] to-[#EEF4FF]/70 p-4">
         {!currentDraw ? (
-          <div className="flex flex-col items-center text-center">
+          <div className="flex flex-col items-center py-2 text-center">
             <button
               type="button"
               onClick={() => handleDrawCapsule()}
               disabled={isDrawing || remainingDraws <= 0}
               aria-label="กดสุ่มลูกบอลพื้นที่ปลอดภัย"
-              className="group flex flex-col items-center focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+              className={`group relative flex h-32 w-32 flex-col items-center justify-center gap-1 rounded-full bg-gradient-to-br from-[#0EA5E9] via-[#3B5BDB] to-[#14B8A6] p-2 text-white shadow-lg ring-8 ring-[#E0F2FE] transition-all duration-200 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 ${
+                isDrawing ? 'animate-bounce scale-105' : 'hover:scale-105 hover:shadow-xl active:scale-95'
+              }`}
             >
-              <div
-                className={`flex h-24 w-24 items-center justify-center rounded-full shadow-md transition-transform duration-300 ${
-                  isDrawing ? 'animate-bounce scale-105' : 'group-hover:scale-105 group-active:scale-95'
-                }`}
+              <svg
+                viewBox="0 0 160 160"
+                className={`h-14 w-14 ${isDrawing ? 'animate-spin' : 'transition-transform group-hover:rotate-12'}`}
+                aria-hidden="true"
               >
-                <svg
-                  viewBox="0 0 160 160"
-                  className={`h-24 w-24 ${isDrawing ? 'animate-spin' : ''}`}
-                  aria-hidden="true"
-                >
-                  <defs>
-                    <linearGradient id="sideCapTop" x1="0" y1="0" x2="1" y2="1">
-                      <stop offset="0%" stopColor="#6B8AFF" />
-                      <stop offset="100%" stopColor="#3B5BDB" />
-                    </linearGradient>
-                    <linearGradient id="sideCapBottom" x1="0" y1="0" x2="1" y2="1">
-                      <stop offset="0%" stopColor="#FFFFFF" />
-                      <stop offset="100%" stopColor="#DCE6F7" />
-                    </linearGradient>
-                  </defs>
-                  <circle cx="80" cy="80" r="72" fill="url(#sideCapBottom)" stroke="#3B5BDB" strokeWidth="4" />
-                  <path d="M 8 80 A 72 72 0 0 1 152 80 Z" fill="url(#sideCapTop)" />
-                  <rect x="8" y="75" width="144" height="10" fill="#162033" />
-                  <circle cx="80" cy="80" r="18" fill="#FFFFFF" stroke="#162033" strokeWidth="5" />
-                  <circle cx="80" cy="80" r="8" fill="#D97706" />
-                </svg>
-              </div>
-              <span className="mt-3 inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#3B5BDB] px-5 py-2 text-xs sm:text-sm font-semibold text-white shadow-xs group-hover:bg-[#2F4BC4]">
-                <Sparkles className="h-4 w-4" />
-                {isDrawing ? 'กำลังหมุนเปิดลูกบอล...' : 'กดสุ่มลูกบอลพื้นที่ปลอดภัย'}
+                <defs>
+                  <linearGradient id="sideCapTop" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stopColor="#FDE68A" />
+                    <stop offset="100%" stopColor="#F59E0B" />
+                  </linearGradient>
+                  <linearGradient id="sideCapBottom" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stopColor="#FFFFFF" />
+                    <stop offset="100%" stopColor="#E0F2FE" />
+                  </linearGradient>
+                </defs>
+                <circle cx="80" cy="80" r="70" fill="url(#sideCapBottom)" stroke="#FFFFFF" strokeWidth="6" />
+                <path d="M 10 80 A 70 70 0 0 1 150 80 Z" fill="url(#sideCapTop)" />
+                <rect x="10" y="75" width="140" height="10" fill="#1E293B" />
+                <circle cx="80" cy="80" r="18" fill="#FFFFFF" stroke="#1E293B" strokeWidth="5" />
+                <circle cx="80" cy="80" r="8" fill="#0EA5E9" />
+              </svg>
+              <span className="text-xs font-bold tracking-wide">
+                {isDrawing ? 'กำลังสุ่ม...' : 'กดสุ่มลูกบอล'}
               </span>
             </button>
+            <p className="mt-3 text-[11px] font-medium text-[#2B4ACB]">
+              แตะปุ่มวงกลมเพื่อสุ่มภาพพื้นที่ปลอดภัยและคำให้กำลังใจ
+            </p>
           </div>
         ) : (
           <div className="space-y-3">
@@ -727,12 +725,12 @@ export const SafePlaceGachaSidebarCard: React.FC<{
               </p>
             </div>
 
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               {!visualGate.disableImagery && (
                 <button
                   type="button"
                   onClick={() => setIsLargeModalOpen(true)}
-                  className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#3B5BDB]/30 bg-white px-3 py-1.5 text-xs font-semibold text-[#2B4ACB] hover:bg-[#EEF4FF]"
+                  className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#3B5BDB]/30 bg-white px-3 py-2 text-xs font-semibold text-[#2B4ACB] hover:bg-[#EEF4FF]"
                 >
                   <Maximize2 className="h-3.5 w-3.5" />
                   ดูภาพใหญ่ในจอ
@@ -744,10 +742,14 @@ export const SafePlaceGachaSidebarCard: React.FC<{
                   type="button"
                   onClick={() => handleDrawCapsule()}
                   disabled={isDrawing}
-                  className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#3B5BDB] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#2F4BC4] disabled:opacity-60"
+                  aria-label={`สุ่มใหม่ เหลือ ${remainingDraws} ครั้ง`}
+                  className="flex h-20 w-20 shrink-0 flex-col items-center justify-center gap-0.5 rounded-full bg-gradient-to-br from-[#0EA5E9] via-[#3B5BDB] to-[#0D9488] text-white shadow-md ring-4 ring-[#E0F2FE] transition-all duration-200 hover:scale-105 active:scale-95 disabled:opacity-60"
                 >
-                  <RefreshCw className={`h-3.5 w-3.5 ${isDrawing ? 'animate-spin' : ''}`} />
-                  {isDrawing ? 'กำลังสุ่ม...' : `สุ่มใหม่ (เหลือ ${remainingDraws})`}
+                  <RefreshCw className={`h-4 w-4 ${isDrawing ? 'animate-spin' : ''}`} />
+                  <span className="text-[11px] font-bold leading-tight">
+                    {isDrawing ? 'กำลังสุ่ม' : 'สุ่มใหม่'}
+                  </span>
+                  <span className="text-[10px] opacity-90">เหลือ {remainingDraws}</span>
                 </button>
               ) : (
                 <span className="inline-flex min-h-[38px] flex-1 items-center justify-center rounded-xl border border-[#DCE4F2] bg-white px-3 py-1.5 text-[11px] font-medium text-[#64748B]">
@@ -971,10 +973,12 @@ export const SafePlaceLargeModal: React.FC<{
                 type="button"
                 onClick={() => handleDrawCapsule()}
                 disabled={isDrawing}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#DCE4F2] bg-white px-4 py-2 text-xs sm:text-sm font-semibold text-[#162033] hover:bg-[#EEF4FF] disabled:opacity-60"
+                aria-label={`สุ่มลูกบอลอีกใบ เหลือ ${remainingDraws} ครั้ง`}
+                className="flex h-16 w-16 shrink-0 flex-col items-center justify-center gap-0.5 rounded-full bg-gradient-to-br from-[#0EA5E9] via-[#3B5BDB] to-[#0D9488] text-white shadow-md ring-4 ring-[#E0F2FE] transition-transform hover:scale-105 active:scale-95 disabled:opacity-60"
               >
-                <RefreshCw className={`h-4 w-4 text-[#3B5BDB] ${isDrawing ? 'animate-spin' : ''}`} />
-                สุ่มลูกบอลอีกใบ (เหลือ {remainingDraws})
+                <RefreshCw className={`h-4 w-4 ${isDrawing ? 'animate-spin' : ''}`} />
+                <span className="text-[10px] font-bold leading-none">สุ่มอีก</span>
+                <span className="text-[9px] opacity-90">({remainingDraws})</span>
               </button>
             )}
 

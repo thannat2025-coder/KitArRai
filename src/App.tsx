@@ -28,10 +28,10 @@ import {
   wipeAllLocalData,
 } from './lib/cryptoStorage';
 import { deidentifyThaiText, rehydrateCbtResult } from './lib/deidentify';
-import { detectLocalCognitiveBiases } from './lib/cognitiveBiases';
+import { detectLocalCognitiveBiases, COGNITIVE_BIAS_PRESETS } from './lib/cognitiveBiases';
 import { evaluateLlmOutputSafety, runSafetyGateWithTimeout } from './lib/safetyGate';
 import { OnboardingConsent } from './components/OnboardingConsent';
-import { VoiceTextInput } from './components/VoiceTextInput';
+import { VoiceTextInput, type DirectThoughtRecordDraft } from './components/VoiceTextInput';
 import { CbtCycleSvg } from './components/CbtCycleSvg';
 import { inferStoryThemeFromText } from './components/StoryThemeVisual';
 import {
@@ -377,6 +377,90 @@ export default function App() {
     setSavedNotice(true);
   };
 
+  const handleSaveDirectThoughtRecord = async (draft: DirectThoughtRecordDraft) => {
+    if (!consent?.consentLocalEncryptedHistory) {
+      throw new Error('CONSENT_DISABLED');
+    }
+
+    const combinedForSafety = [
+      draft.situation,
+      draft.automaticThoughts,
+      draft.emotionLabel,
+      draft.physicalSensations,
+      draft.behaviorsOrUrges,
+      draft.noteForTherapist,
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+    const latestSafety = await runSafetyGateWithTimeout(combinedForSafety, 'input_raw');
+    setInputSafety(latestSafety);
+
+    const nextStats = recordLocalPrivacyEvent({ safetyLevel: latestSafety.level });
+    setStats(nextStats);
+
+    if (latestSafety.triggerCircuitBreaker) {
+      return;
+    }
+
+    const matchedPreset = draft.cognitiveBiasNameTh
+      ? COGNITIVE_BIAS_PRESETS.find((p) => p.name_th === draft.cognitiveBiasNameTh)
+      : undefined;
+
+    const cognitiveBiases = matchedPreset
+      ? [
+          {
+            name_th: matchedPreset.name_th,
+            clue_from_text:
+              draft.automaticThoughts || draft.situation || 'ระบุโดยผู้ใช้ใน Thought Record',
+            gentle_reframe_question: matchedPreset.defaultQuestion,
+          },
+        ]
+      : [];
+
+    const emotions = draft.emotionLabel
+      ? [
+          {
+            label: draft.emotionLabel,
+            intensity_10: draft.emotionScore10,
+            suggested_intensity:
+              draft.emotionScore10 !== null ? draft.emotionScore10 * 10 : 0,
+          },
+        ]
+      : [];
+
+    const cbt: CbtReflectionResult = {
+      situation: draft.situation,
+      automatic_thoughts: draft.automaticThoughts,
+      thought_belief_percent: draft.thoughtBeliefPercent,
+      cognitive_biases: cognitiveBiases,
+      emotions,
+      physical_sensations: draft.physicalSensations,
+      behaviors_or_urges: draft.behaviorsOrUrges,
+      empathic_reflection:
+        'บันทึก Thought Record โดยตรงจากผู้ใช้สำหรับนำไปพูดคุยกับผู้บำบัด',
+      broad_emotional_need: 'grounding',
+      gentle_next_step: draft.noteForTherapist,
+      story_theme: inferStoryThemeFromText(combinedForSafety),
+      limitedMode: latestSafety.level >= 2 || Boolean(consent.lowStimulationMode),
+    };
+
+    const entry: StoredReflectionEntry = {
+      id: `ref_${Date.now()}`,
+      createdAt: new Date().toISOString(),
+      inputMethod: 'text',
+      entrySource: 'direct_thought_record',
+      safetyLevel: latestSafety.level,
+      cbt,
+      noteForTherapist: draft.noteForTherapist || undefined,
+      userEdited: true,
+      safePlaceUsed: null,
+    };
+
+    const next = await saveReflectionEntry(entry);
+    setHistory(next);
+  };
+
   const handleResetSession = () => {
     setRawText('');
     setInputMethod('text');
@@ -563,6 +647,9 @@ export default function App() {
                     autoDeidPreviewCount={deidResult.piiCount}
                     onAutoReflectSubmit={handleAutoReflectSubmit}
                     onUseLocalOnlyTemplate={handleUseLocalOnlyTemplate}
+                    canSaveHistory={Boolean(consent.consentLocalEncryptedHistory)}
+                    onSaveDirectThoughtRecord={handleSaveDirectThoughtRecord}
+                    onOpenTherapistForm={() => setActiveTab('history')}
                   />
                 )}
 

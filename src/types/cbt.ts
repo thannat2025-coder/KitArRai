@@ -126,9 +126,11 @@ export interface StoredReflectionEntry {
   id: string;
   createdAt: string;
   inputMethod: 'text' | 'voice_on_device' | 'voice_cloud_fallback';
+  entrySource?: 'ai_reflection' | 'direct_thought_record';
   sttConfidence?: number;
   safetyLevel: SafetyLevel;
   cbt: CbtReflectionResult;
+  noteForTherapist?: string;
   resonanceScore?: number; // 1-5 "ตรงกับใจแค่ไหน"
   userEdited: boolean;
   safePlaceUsed?: BroadEmotionalNeed | null;

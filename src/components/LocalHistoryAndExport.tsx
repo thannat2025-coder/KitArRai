@@ -69,9 +69,17 @@ export function buildPlainTextSummary(entry: StoredReflectionEntry): string {
       ? ` (ระดับความเชื่อในความคิดนี้: ${entry.cbt.thought_belief_percent}%)`
       : '';
 
+  const sourceLine =
+    entry.entrySource === 'direct_thought_record'
+      ? 'ประเภทบันทึก: บันทึก Thought Record โดยตรง (ท้ายแบบฟอร์มผู้บำบัด)'
+      : 'ประเภทบันทึก: เรียบเรียงความคิดจากการสะท้อนใจ';
+
+  const therapistNote = entry.noteForTherapist || entry.cbt.gentle_next_step || 'ยังไม่ระบุ';
+
   return [
     '=== บันทึกสะท้อนความคิด KitArRai (คิดอะไร) ===',
     `วันที่บันทึก: ${dateStr}`,
+    sourceLine,
     'หมายเหตุ: สรุปนี้จัดทำโดยผู้ใช้เพื่อช่วยเรียบเรียงความคิด ไม่ใช่เวชระเบียนหรือการวินิจฉัยโรค',
     '',
     '1. สถานการณ์:',
@@ -97,8 +105,8 @@ export function buildPlainTextSummary(entry: StoredReflectionEntry): string {
     '6. ข้อความสะท้อนความเข้าใจ:',
     entry.cbt.empathic_reflection || 'ยังไม่ระบุ',
     '',
-    '7. ก้าวเล็กๆ ที่วางแผนไว้:',
-    entry.cbt.gentle_next_step || 'ยังไม่ระบุ',
+    '7. มุมมองสมดุล / บันทึกถึงผู้บำบัด / ก้าวเล็กๆ:',
+    therapistNote,
   ].join('\n');
 }
 
@@ -132,18 +140,27 @@ function summarizeDiaryPeriod(
   const todayStr = now.toISOString().slice(0, 10);
   const targetDay = selectedDate || todayStr;
 
-  const filtered = entries.filter((entry) => {
-    const entryDate = new Date(entry.createdAt);
-    const entryDayStr = entry.createdAt.slice(0, 10);
-    if (period === 'daily') {
-      return entryDayStr === targetDay;
-    }
-    const diffDays = (now.getTime() - entryDate.getTime()) / (1000 * 60 * 60 * 24);
-    if (period === 'weekly') {
-      return diffDays <= 7 && diffDays >= -1;
-    }
-    return diffDays <= 30 && diffDays >= -1;
-  });
+  const filtered = entries
+    .filter((entry) => {
+      const entryDate = new Date(entry.createdAt);
+      const entryDayStr = entry.createdAt.slice(0, 10);
+      if (period === 'daily') {
+        return entryDayStr === targetDay;
+      }
+      const diffDays = (now.getTime() - entryDate.getTime()) / (1000 * 60 * 60 * 24);
+      if (period === 'weekly') {
+        return diffDays <= 7 && diffDays >= -1;
+      }
+      return diffDays <= 30 && diffDays >= -1;
+    })
+    .sort((a, b) => {
+      // Place direct Thought Record entries at the very end (ท้ายสุด) of the therapist form
+      const aDirect = a.entrySource === 'direct_thought_record' ? 1 : 0;
+      const bDirect = b.entrySource === 'direct_thought_record' ? 1 : 0;
+      if (aDirect !== bDirect) return aDirect - bDirect;
+      // Within each section, sort chronologically ascending (oldest -> newest) so new records append to the bottom
+      return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+    });
 
   const emotionMap = new Map<string, { sum10: number; scoredCount: number; count: number }>();
   const stressors: string[] = [];
@@ -236,15 +253,19 @@ export function buildDiaryReportText(
         entry.cbt.cognitive_biases && entry.cbt.cognitive_biases.length > 0
           ? entry.cbt.cognitive_biases.map((b) => b.name_th).join(', ')
           : 'ยังไม่ระบุ';
+      const sourceTag =
+        entry.entrySource === 'direct_thought_record' ? ' [บันทึก Thought Record โดยตรง]' : '';
+      const therapistNoteText =
+        entry.noteForTherapist || entry.cbt.gentle_next_step || 'ยังไม่ระบุ';
       return [
-        `[${idx + 1}] วันที่: ${dt}`,
+        `[${idx + 1}] วันที่: ${dt}${sourceTag}`,
         `  สถานการณ์ / เรื่องที่เครียด: ${entry.cbt.situation || 'ยังไม่ระบุ'}`,
         `  ความคิดอัตโนมัติ${beliefSuffix}: ${entry.cbt.automatic_thoughts || 'ยังไม่ระบุ'}`,
         `  อคติทางความคิด: ${biasesText}`,
         `  อารมณ์: ${ems}`,
         `  อาการทางกาย: ${entry.cbt.physical_sensations || 'ยังไม่ระบุ'}`,
         `  การกระตุ้น / พฤติกรรม: ${entry.cbt.behaviors_or_urges || 'ยังไม่ระบุ'}`,
-        `  ก้าวเล็กๆ / การดูแลใจ: ${entry.cbt.gentle_next_step || 'ยังไม่ระบุ'}`,
+        `  มุมมองสมดุล / บันทึกถึงผู้บำบัด / ก้าวเล็กๆ: ${therapistNoteText}`,
       ].join('\n');
     })
     .join('\n\n');
@@ -295,7 +316,14 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
   onRequestGoogleSignIn,
   onTokenExpired,
 }) => {
-  const latestDay = entries[0]?.createdAt.slice(0, 10) ?? new Date().toISOString().slice(0, 10);
+  const latestDay = useMemo(() => {
+    if (entries.length === 0) return new Date().toISOString().slice(0, 10);
+    let newest = entries[0].createdAt;
+    for (const e of entries) {
+      if (e.createdAt > newest) newest = e.createdAt;
+    }
+    return newest.slice(0, 10);
+  }, [entries]);
   const [period, setPeriod] = useState<DiaryPeriod>('daily');
   const [selectedDate, setSelectedDate] = useState<string>(latestDay);
 
@@ -528,7 +556,7 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
       ) : (
         <div className="space-y-4">
           <div className="overflow-x-auto rounded-3xl border border-[#DCE4F2] bg-white shadow-sm">
-            <table className="w-full min-w-[680px] text-left text-xs">
+            <table className="w-full min-w-[760px] text-left text-xs">
               <thead className="border-b border-[#E8EDF7] bg-[#F8FAFD] text-[#4A5873]">
                 <tr>
                   <th className="px-4 py-3.5 font-semibold">วัน-เวลา</th>
@@ -536,24 +564,38 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
                   <th className="px-4 py-3.5 font-semibold">ความคิดอัตโนมัติ</th>
                   <th className="px-4 py-3.5 font-semibold">อารมณ์ (/10)</th>
                   <th className="px-4 py-3.5 font-semibold">ร่างกาย & พฤติกรรม</th>
+                  <th className="px-4 py-3.5 font-semibold">มุมมองสมดุล / ถึงผู้บำบัด</th>
                   <th className="no-print px-4 py-3.5 text-right font-semibold">จัดการ</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#EEF2F7] text-[#1E293B]">
-                {summary.filtered.map((entry) => {
+                {summary.filtered.map((entry, idx) => {
                   const dateLabel = new Date(entry.createdAt).toLocaleString('th-TH', {
                     dateStyle: 'short',
                     timeStyle: 'short',
                   });
+                  const isDirect = entry.entrySource === 'direct_thought_record';
+                  const therapistNote = entry.noteForTherapist || entry.cbt.gentle_next_step;
                   return (
-                    <tr key={entry.id} className="align-top hover:bg-[#F8FAFD]">
+                    <tr
+                      key={entry.id}
+                      className={`align-top ${isDirect ? 'bg-[#F0FDF9]/55 hover:bg-[#ECFDF5]/80' : 'hover:bg-[#F8FAFD]'}`}
+                    >
                       <td className="px-4 py-3.5 whitespace-nowrap tabular-nums text-[#4A5873]">
-                        {dateLabel}
+                        <div>
+                          <span className="mr-1 font-semibold text-[#64748B]">#{idx + 1}</span>
+                          {dateLabel}
+                        </div>
+                        {isDirect && (
+                          <div className="mt-1 inline-block rounded-md bg-[#D1FAE5] px-1.5 py-0.5 text-[10px] font-semibold text-[#0F766E]">
+                            บันทึกตรงถึงผู้บำบัด
+                          </div>
+                        )}
                       </td>
-                      <td className="px-4 py-3.5 max-w-[200px] leading-relaxed">
+                      <td className="px-4 py-3.5 max-w-[180px] leading-relaxed">
                         {entry.cbt.situation || <span className="text-[#94A3B8]">ยังไม่ระบุ</span>}
                       </td>
-                      <td className="px-4 py-3.5 max-w-[210px] leading-relaxed">
+                      <td className="px-4 py-3.5 max-w-[200px] leading-relaxed">
                         <div>
                           {entry.cbt.automatic_thoughts || (
                             <span className="text-[#94A3B8]">ยังไม่ระบุ</span>
@@ -583,7 +625,7 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
                           <span className="text-[#94A3B8]">ยังไม่ระบุ</span>
                         )}
                       </td>
-                      <td className="px-4 py-3.5 max-w-[200px] leading-relaxed text-[#4A5873]">
+                      <td className="px-4 py-3.5 max-w-[180px] leading-relaxed text-[#4A5873]">
                         <div>
                           {entry.cbt.physical_sensations || (
                             <span className="text-[#94A3B8]">ยังไม่ระบุอาการทางกาย</span>
@@ -594,6 +636,9 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
                             <span className="text-[#94A3B8]">ยังไม่ระบุพฤติกรรม</span>
                           )}
                         </div>
+                      </td>
+                      <td className="px-4 py-3.5 max-w-[190px] leading-relaxed text-[#162033]">
+                        {therapistNote || <span className="text-[#94A3B8]">ยังไม่ระบุ</span>}
                       </td>
                       <td className="no-print px-4 py-3.5 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5">

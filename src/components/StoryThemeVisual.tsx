@@ -826,7 +826,7 @@ export const StoryThemeVisual: React.FC<{
 
         {/* Top-right compact controls */}
         <div className="no-print absolute top-3 right-3 flex flex-wrap items-center justify-end gap-1.5">
-          <div className="flex rounded-xl bg-white/90 p-0.5 shadow-xs backdrop-blur-xs">
+          <div className="flex rounded-xl bg-white/92 p-0.5 shadow-xs backdrop-blur-xs">
             <button
               type="button"
               onClick={() => setViewMode('ai_scene')}
@@ -836,7 +836,7 @@ export const StoryThemeVisual: React.FC<{
                   : 'text-[#334155] hover:bg-[#EEF4FF]'
               }`}
             >
-              ภาพวาด AI ตามเรื่อง
+              ภาพวาด
             </button>
             <button
               type="button"
@@ -847,18 +847,18 @@ export const StoryThemeVisual: React.FC<{
                   : 'text-[#334155] hover:bg-[#EEF4FF]'
               }`}
             >
-              ภาพถ่ายบรรยากาศ
+              ภาพถ่าย
             </button>
           </div>
 
           <button
             type="button"
             onClick={handleDownloadVisual}
-            title={viewMode === 'ai_scene' ? 'บันทึกภาพวาด (.SVG)' : 'บันทึกภาพ (.PNG)'}
-            className="inline-flex h-8 items-center gap-1 rounded-xl bg-white/90 px-2.5 text-[11px] font-semibold text-[#162033] shadow-xs backdrop-blur-xs hover:bg-white"
+            title={viewMode === 'ai_scene' ? 'บันทึกภาพ (.SVG)' : 'บันทึกภาพ (.PNG)'}
+            className="inline-flex h-8 items-center gap-1 rounded-xl bg-white/92 px-2.5 text-[11px] font-semibold text-[#162033] shadow-xs backdrop-blur-xs hover:bg-white"
           >
             <Download className="h-3.5 w-3.5 text-[#0F766E]" />
-            <span className="hidden sm:inline">บันทึกภาพ</span>
+            <span className="hidden sm:inline">บันทึก</span>
           </button>
 
           {onRegenerateVisual && (
@@ -869,27 +869,20 @@ export const StoryThemeVisual: React.FC<{
               className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-[#3B5BDB]/95 px-3 text-[11px] font-semibold text-white shadow-xs backdrop-blur-xs hover:bg-[#2F4AC2] disabled:opacity-60"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${isRegenerating ? 'animate-spin' : ''}`} />
-              <span>{isRegenerating ? 'กำลังสร้างภาพ...' : 'สร้างภาพใหม่ (Gemini ฟรี)'}</span>
+              <span>{isRegenerating ? 'กำลังสร้าง...' : 'สร้างภาพใหม่'}</span>
             </button>
           )}
         </div>
 
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 p-5 sm:p-6 text-white">
-          <div className="inline-flex flex-wrap items-center gap-1.5 rounded-lg bg-white/92 px-2.5 py-1 text-[11px] font-semibold text-[#162033] backdrop-blur-xs">
-            <Sparkles className="h-3.5 w-3.5 text-[#3B5BDB]" />
-            <span>
-              {reflection.ai_source === 'device_gemini'
-                ? 'Gemini บนเครื่อง'
-                : reflection.ai_source === 'free_cloud_gemini'
-                  ? 'Gemini ฟรี'
-                  : 'ภาพตามธีมเรื่อง'}{' '}
-              · {scene.badgeTh}
-            </span>
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 p-4 sm:p-5 text-white">
+          <div className="inline-flex items-center gap-1.5 rounded-lg bg-white/92 px-2.5 py-0.5 text-[11px] font-semibold text-[#162033] backdrop-blur-xs">
+            <Sparkles className="h-3 w-3 text-[#3B5BDB]" />
+            <span>{scene.badgeTh}</span>
           </div>
-          <h3 className="font-play mt-2 text-lg sm:text-xl font-bold drop-shadow-xs">
+          <h3 className="font-play mt-1.5 text-base sm:text-lg font-bold drop-shadow-xs">
             {theme.title_th}
           </h3>
-          <p className="mt-1 max-w-2xl text-xs sm:text-sm text-white/95 drop-shadow-xs">
+          <p className="mt-0.5 line-clamp-1 max-w-2xl text-xs text-white/90 drop-shadow-xs">
             {theme.mood_caption_th}
           </p>
         </div>

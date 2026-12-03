@@ -955,8 +955,6 @@ export const SafePlaceGachaSidebarCard: React.FC<{
 }> = ({ controller, skipped, onSkip, onRestore }) => {
   const {
     currentDraw,
-    drawsUsed,
-    bonusDrawsEarned,
     remainingDraws,
     isDrawing,
     visualGate,
@@ -965,8 +963,6 @@ export const SafePlaceGachaSidebarCard: React.FC<{
     useCanvasOptIn,
     imageLoadFailed,
     setImageLoadFailed,
-    goToBreathingAndStart,
-    goToBodyAwareness,
   } = controller;
 
   const [showShareTray, setShowShareTray] = useState(false);
@@ -983,16 +979,16 @@ export const SafePlaceGachaSidebarCard: React.FC<{
     return (
       <div
         id="safeplace-gacha-sidebar"
-        className="rounded-3xl border border-[#DCE4F2] bg-white p-5 shadow-sm"
+        className="rounded-3xl border border-[#DCE4F2] bg-white p-4 shadow-sm"
       >
         <div className="flex items-center justify-between gap-3">
-          <span className="text-xs text-[#4A5873]">ซ่อนลูกบอลพื้นที่ปลอดภัยไว้ชั่วคราว</span>
+          <span className="text-xs text-[#4A5873]">ซ่อนพื้นที่ปลอดภัยไว้</span>
           <button
             type="button"
             onClick={onRestore}
             className="text-xs font-semibold text-[#3B5BDB] hover:underline"
           >
-            เปิดลูกบอลสุ่ม
+            แสดง
           </button>
         </div>
       </div>
@@ -1002,27 +998,23 @@ export const SafePlaceGachaSidebarCard: React.FC<{
   return (
     <section
       id="safeplace-gacha-sidebar"
-      className="flex flex-1 flex-col justify-between rounded-3xl border border-[#DCE4F2] bg-white p-5 sm:p-6 shadow-sm"
+      className="flex flex-1 flex-col justify-between rounded-3xl border border-[#DCE4F2] bg-white p-5 shadow-sm"
     >
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#EEF4FF] px-2.5 py-1 text-[11px] font-semibold text-[#2B4ACB]">
-            <Sparkles className="h-3.5 w-3.5" />
-            สิทธิ์สุ่มคงเหลือ: {remainingDraws} ครั้ง
-          </span>
-          <h3 className="font-play mt-2 text-base font-bold text-[#162033]">
-            ลูกบอลสุ่มพื้นที่ปลอดภัย
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <h3 className="font-play text-base font-bold text-[#162033]">
+            พื้นที่ปลอดภัย
           </h3>
-          <p className="mt-0.5 text-xs text-[#4A5873]">
-            สุ่มภาพพักใจ · ฝึกหายใจหรือรับรู้ร่างกายเพื่อสุ่มเพิ่ม +1
-          </p>
+          <span className="rounded-lg bg-[#EEF4FF] px-2 py-0.5 text-[11px] font-semibold text-[#2B4ACB]">
+            เหลือ {remainingDraws}
+          </span>
         </div>
 
         <button
           type="button"
           onClick={onSkip}
-          title="ข้ามส่วนพื้นที่ปลอดภัย"
-          className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F5] bg-[#F8FAFD] px-2.5 py-1.5 text-[11px] font-medium text-[#64748B] hover:text-[#162033] shrink-0"
+          title="ซ่อนพื้นที่ปลอดภัย"
+          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#162033] shrink-0"
         >
           <SkipForward className="h-3 w-3" />
           ข้าม
@@ -1030,21 +1022,21 @@ export const SafePlaceGachaSidebarCard: React.FC<{
       </div>
 
       {/* Draw Trigger / Capsule Area */}
-      <div className="mt-4 flex flex-1 flex-col justify-center rounded-2xl border border-[#D8E5FA] bg-gradient-to-b from-[#F8FAFE] to-[#EEF4FF]/70 p-4">
+      <div className="mt-3 flex flex-1 flex-col justify-center rounded-2xl border border-[#D8E5FA] bg-gradient-to-b from-[#F8FAFE] to-[#EEF4FF]/70 p-4">
         {!currentDraw ? (
           <div className="flex flex-col items-center py-2 text-center">
             <button
               type="button"
               onClick={() => handleDrawCapsule()}
               disabled={isDrawing || remainingDraws <= 0}
-              aria-label="กดสุ่มลูกบอลพื้นที่ปลอดภัย"
-              className={`group relative flex h-32 w-32 flex-col items-center justify-center gap-1 rounded-full bg-gradient-to-br from-[#0EA5E9] via-[#3B5BDB] to-[#14B8A6] p-2 text-white shadow-lg ring-8 ring-[#E0F2FE] transition-all duration-200 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 ${
+              aria-label="กดสุ่มพื้นที่ปลอดภัย"
+              className={`group relative flex h-28 w-28 flex-col items-center justify-center gap-1 rounded-full bg-gradient-to-br from-[#0EA5E9] via-[#3B5BDB] to-[#14B8A6] p-2 text-white shadow-lg ring-6 ring-[#E0F2FE] transition-all duration-200 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 ${
                 isDrawing ? 'animate-bounce scale-105' : 'hover:scale-105 hover:shadow-xl active:scale-95'
               }`}
             >
               <svg
                 viewBox="0 0 160 160"
-                className={`h-14 w-14 ${isDrawing ? 'animate-spin' : 'transition-transform group-hover:rotate-12'}`}
+                className={`h-12 w-12 ${isDrawing ? 'animate-spin' : 'transition-transform group-hover:rotate-12'}`}
                 aria-hidden="true"
               >
                 <defs>
@@ -1063,17 +1055,14 @@ export const SafePlaceGachaSidebarCard: React.FC<{
                 <circle cx="80" cy="80" r="18" fill="#FFFFFF" stroke="#1E293B" strokeWidth="5" />
                 <circle cx="80" cy="80" r="8" fill="#0EA5E9" />
               </svg>
-              <span className="text-xs font-bold tracking-wide">
-                {isDrawing ? 'กำลังสุ่ม...' : 'กดสุ่มลูกบอล'}
+              <span className="text-xs font-bold">
+                {isDrawing ? 'กำลังสุ่ม...' : 'สุ่มภาพพักใจ'}
               </span>
             </button>
-            <p className="mt-3 text-[11px] font-medium text-[#2B4ACB]">
-              แตะเพื่อสุ่มภาพพักใจและกำลังใจ
-            </p>
           </div>
         ) : (
           <div className="space-y-3">
-            {/* Compact Thumbnail Preview with Expand-to-Full-Screen */}
+            {/* Compact Thumbnail Preview */}
             {!visualGate.disableImagery && (
               <button
                 type="button"
@@ -1109,68 +1098,52 @@ export const SafePlaceGachaSidebarCard: React.FC<{
                     <Sparkles className="h-6 w-6 text-[#3B5BDB]" />
                   </div>
                 )}
-
-                <span className="absolute right-2.5 bottom-2.5 inline-flex items-center gap-1 rounded-lg bg-[#162033]/80 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-xs">
-                  <Maximize2 className="h-3 w-3" />
-                  ขยายภาพใหญ่
-                </span>
               </button>
             )}
 
             <div>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-bold text-[#162033]">{currentDraw.item.titleTh}</p>
-                <span className="font-mono text-[11px] font-medium text-[#4A5873]">
-                  สุ่มแล้ว {drawsUsed} ครั้ง
-                  {bonusDrawsEarned > 0 ? ` (+${bonusDrawsEarned} จากการฝึก)` : ''}
-                </span>
-              </div>
-              <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[#4A5873]">
+              <p className="text-xs font-bold text-[#162033]">{currentDraw.item.titleTh}</p>
+              <p className="mt-0.5 line-clamp-1 text-xs text-[#4A5873]">
                 {currentDraw.encouragementTitleTh}
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-1 flex-col gap-2">
+            <div className="flex items-center gap-2">
+              <div className="grid flex-1 grid-cols-2 gap-2">
                 {!visualGate.disableImagery && (
                   <button
                     type="button"
                     onClick={() => setIsLargeModalOpen(true)}
-                    className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#3B5BDB]/30 bg-white px-3 py-2 text-xs font-semibold text-[#2B4ACB] hover:bg-[#EEF4FF]"
+                    className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-[#3B5BDB]/30 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#2B4ACB] hover:bg-[#EEF4FF]"
                   >
                     <Maximize2 className="h-3.5 w-3.5" />
-                    ดูภาพใหญ่ในจอ
+                    ภาพใหญ่
                   </button>
                 )}
 
                 <button
                   type="button"
                   onClick={() => setShowShareTray((v) => !v)}
-                  className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#CBE7DF] bg-white px-3 py-1.5 text-xs font-semibold text-[#0F766E] hover:bg-[#ECFDF5]"
+                  className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-[#CBE7DF] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#0F766E] hover:bg-[#ECFDF5] ${
+                    visualGate.disableImagery ? 'col-span-2' : ''
+                  }`}
                 >
                   <Share2 className="h-3.5 w-3.5" />
-                  แชร์พื้นที่ปลอดภัย (โซเชียล / อีเมล)
+                  แชร์
                 </button>
               </div>
 
-              {remainingDraws > 0 ? (
+              {remainingDraws > 0 && (
                 <button
                   type="button"
                   onClick={() => handleDrawCapsule()}
                   disabled={isDrawing}
                   aria-label={`สุ่มใหม่ เหลือ ${remainingDraws} ครั้ง`}
-                  className="flex h-20 w-20 shrink-0 flex-col items-center justify-center gap-0.5 rounded-full bg-gradient-to-br from-[#0EA5E9] via-[#3B5BDB] to-[#0D9488] text-white shadow-md ring-4 ring-[#E0F2FE] transition-all duration-200 hover:scale-105 active:scale-95 disabled:opacity-60"
+                  className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-full bg-gradient-to-br from-[#0EA5E9] via-[#3B5BDB] to-[#0D9488] text-white shadow-sm ring-3 ring-[#E0F2FE] transition-transform hover:scale-105 active:scale-95 disabled:opacity-60"
                 >
-                  <RefreshCw className={`h-4 w-4 ${isDrawing ? 'animate-spin' : ''}`} />
-                  <span className="text-[11px] font-bold leading-tight">
-                    {isDrawing ? 'กำลังสุ่ม' : 'สุ่มใหม่'}
-                  </span>
-                  <span className="text-[10px] opacity-90">เหลือ {remainingDraws}</span>
+                  <RefreshCw className={`h-3.5 w-3.5 ${isDrawing ? 'animate-spin' : ''}`} />
+                  <span className="text-[10px] font-bold leading-tight">สุ่มอีก</span>
                 </button>
-              ) : (
-                <span className="inline-flex min-h-[38px] items-center justify-center rounded-xl border border-[#DCE4F2] bg-white px-3 py-1.5 text-[11px] font-medium text-[#64748B]">
-                  ฝึกด้านล่างเพื่อสุ่มเพิ่ม +1
-                </span>
               )}
             </div>
 
@@ -1185,31 +1158,6 @@ export const SafePlaceGachaSidebarCard: React.FC<{
                 onClose={() => setShowShareTray(false)}
               />
             )}
-
-            {/* Choice links right under the drawn gacha card */}
-            <div className="border-t border-[#D8E5FA] pt-2.5">
-              <p className="text-[11px] font-medium text-[#4A5873]">
-                ฝึกพักใจรับสิทธิ์สุ่มเพิ่ม +1:
-              </p>
-              <div className="mt-2 grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={goToBreathingAndStart}
-                  className="inline-flex min-h-[36px] items-center justify-center gap-1 rounded-xl border border-[#C7D4F4] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#2B4ACB] hover:bg-[#EEF4FF]"
-                >
-                  <Wind className="h-3.5 w-3.5 shrink-0" />
-                  ฝึกหายใจ (+1)
-                </button>
-                <button
-                  type="button"
-                  onClick={goToBodyAwareness}
-                  className="inline-flex min-h-[36px] items-center justify-center gap-1 rounded-xl border border-[#CBE7DF] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#0F766E] hover:bg-[#ECFDF5]"
-                >
-                  <HeartHandshake className="h-3.5 w-3.5 shrink-0" />
-                  รับรู้ร่างกาย (+1)
-                </button>
-              </div>
-            </div>
           </div>
         )}
       </div>
@@ -1496,18 +1444,13 @@ export const SafePlaceSection: React.FC<{
   skipped: boolean;
 }> = ({ controller, skipped }) => {
   const {
-    currentDraw,
     remainingDraws,
-    bonusDrawsEarned,
-    isLargeModalOpen,
-    setIsLargeModalOpen,
     breathState,
     currentBreath,
     breathProgressPercent,
     toggleBreathing,
     bodyStepIndex,
     bodyRoundStep,
-    bodyCompletedRounds,
     bodyFeelBetter,
     currentBodyPrompt,
     handleNextBodyStep,
@@ -1522,55 +1465,28 @@ export const SafePlaceSection: React.FC<{
   if (skipped) return null;
 
   return (
-    <section className="flex flex-1 flex-col justify-between rounded-3xl border border-[#DCE4F2] bg-white p-5 sm:p-6 shadow-sm">
+    <section className="flex flex-1 flex-col justify-between rounded-3xl border border-[#DCE4F2] bg-white p-5 shadow-sm">
       <div>
-        {/* Section Header + Practice Reward Counter */}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <p className="text-xs font-medium text-[#0F766E]">
-              ดูแลร่างกายและลมหายใจ · ครบ 1 รอบรับ +1 สิทธิ์สุ่ม
-            </p>
-            <h3 className="font-play mt-1 text-base sm:text-lg font-bold text-[#162033]">
-              ฝึกหายใจและรับรู้ร่างกาย
-            </h3>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <span className="rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-1.5 text-xs font-semibold text-[#162033]">
-              สิทธิ์สุ่มคงเหลือ: <span className="text-[#3B5BDB]">{remainingDraws} ครั้ง</span>
-              {bonusDrawsEarned > 0 && (
-                <span className="ml-1.5 text-[#0F766E]">(ได้เพิ่ม +{bonusDrawsEarned})</span>
-              )}
-            </span>
-
-            {currentDraw && !isLargeModalOpen && (
-              <button
-                type="button"
-                onClick={() => setIsLargeModalOpen(true)}
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#3B5BDB]/30 bg-[#EEF4FF] px-3 py-1.5 text-xs font-semibold text-[#2B4ACB] hover:bg-[#E0E7FF]"
-              >
-                <Maximize2 className="h-3.5 w-3.5" />
-                ดูภาพใหญ่
-              </button>
-            )}
-          </div>
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="font-play text-base font-bold text-[#162033]">
+            พักกายและหายใจ
+          </h3>
+          <span className="rounded-lg bg-[#F4F7FB] px-2.5 py-1 text-[11px] font-semibold text-[#3B5BDB]">
+            ครบ 1 รอบ +1 สิทธิ์สุ่ม
+          </span>
         </div>
 
         {/* Reward toast banner when +1 draw earned */}
         {bonusBannerMsg && (
-          <div className="mt-4 flex flex-col gap-2.5 rounded-2xl border border-[#A7F3D0] bg-[#ECFDF5] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-2 text-xs font-semibold text-[#0F766E]">
-              <CheckCircle2 className="h-4 w-4 shrink-0" />
-              <span>{bonusBannerMsg}</span>
-            </div>
-            <div className="flex items-center gap-2">
+          <div className="mt-3 flex items-center justify-between gap-2 rounded-2xl border border-[#A7F3D0] bg-[#ECFDF5] px-3.5 py-2.5">
+            <span className="text-xs font-semibold text-[#0F766E]">{bonusBannerMsg}</span>
+            <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={goToGachaBox}
-                className="inline-flex min-h-[34px] items-center gap-1 rounded-xl bg-[#0F766E] px-3 py-1 text-xs font-semibold text-white hover:bg-[#0D625B]"
+                className="rounded-xl bg-[#0F766E] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#0D625B]"
               >
-                <Sparkles className="h-3.5 w-3.5" />
-                ไปสุ่มลูกบอลเพิ่ม (เหลือ {remainingDraws})
+                สุ่มเพิ่ม ({remainingDraws})
               </button>
               <button
                 type="button"
@@ -1578,186 +1494,153 @@ export const SafePlaceSection: React.FC<{
                 aria-label="ปิดการแจ้งเตือน"
                 className="rounded-lg p-1 text-[#0F766E] hover:bg-[#D1FAE5]"
               >
-                <X className="h-4 w-4" />
+                <X className="h-3.5 w-3.5" />
               </button>
             </div>
           </div>
         )}
       </div>
 
-      {/* Interactive Slow Breathing & Step-by-Step Body Awareness */}
-      <div className="mt-4 grid flex-1 gap-4 md:grid-cols-2">
+      {/* Breathing & Body Awareness Cards */}
+      <div className="mt-3.5 grid flex-1 gap-4 md:grid-cols-2">
         {/* Breathing Pacer */}
         <div
           id="safeplace-breathing-card"
           className="flex flex-col justify-between rounded-2xl border border-[#D8E5FA] bg-[#F4F7FC] p-4"
         >
-          <div>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5">
-                <Wind className="h-4 w-4 shrink-0 text-[#3B5BDB]" />
-                <h4 className="font-play text-sm font-bold text-[#162033]">
-                  ฝึกหายใจเข้า-ออกช้าๆ (4-2-6)
-                </h4>
-              </div>
-              <button
-                type="button"
-                onClick={toggleBreathing}
-                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl bg-[#3B5BDB] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#2F4BC4]"
-              >
-                {breathState.active ? (
-                  <>
-                    <Pause className="h-3.5 w-3.5" />
-                    หยุดพัก
-                  </>
-                ) : (
-                  <>
-                    <PlayIcon className="h-3.5 w-3.5" />
-                    เริ่มนำจังหวะ (+1 สิทธิ์/รอบ)
-                  </>
-                )}
-              </button>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <Wind className="h-4 w-4 shrink-0 text-[#3B5BDB]" />
+              <h4 className="font-play text-sm font-bold text-[#162033]">
+                หายใจ 4-2-6
+              </h4>
             </div>
-
-            <p className="mt-2 text-xs text-[#4A5873]">
-              {currentDraw?.grounding.breathingCueTh ??
-                'เข้า 4 วิ · พัก 2 วิ · ออก 6 วิ'}
-            </p>
+            <button
+              type="button"
+              onClick={toggleBreathing}
+              className="inline-flex min-h-[34px] items-center gap-1 rounded-xl bg-[#3B5BDB] px-3 py-1 text-xs font-semibold text-white hover:bg-[#2F4BC4]"
+            >
+              {breathState.active ? (
+                <>
+                  <Pause className="h-3.5 w-3.5" />
+                  หยุด
+                </>
+              ) : (
+                <>
+                  <PlayIcon className="h-3.5 w-3.5" />
+                  เริ่ม
+                </>
+              )}
+            </button>
           </div>
 
-          <div className="mt-4 space-y-3">
-            <div className="flex items-center gap-4 rounded-2xl border border-[#E2E8F5] bg-white p-4">
-              <div
-                className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-full border-2 border-[#3B5BDB] bg-[#EEF4FF] font-play text-lg font-bold text-[#3B5BDB] transition-transform duration-1000 ${
-                  breathState.active ? currentBreath.scale : 'scale-100'
-                }`}
-              >
-                {breathState.active ? `${breathState.remaining}s` : '4·2·6'}
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-[#162033]">
-                  {breathState.active
-                    ? currentBreath.label
-                    : 'กดเริ่มครบ 1 รอบ (12 วิ) รับ +1 สิทธิ์'}
-                </p>
-                <p className="mt-0.5 text-xs text-[#64748B]">
-                  {breathState.completedRounds > 0
-                    ? `สำเร็จ ${breathState.completedRounds} รอบ (+${breathState.completedRounds} สิทธิ์)`
-                    : 'หายใจตามจังหวะที่สบาย'}
-                </p>
-              </div>
+          <div className="mt-3 flex items-center gap-3.5 rounded-2xl border border-[#E2E8F5] bg-white p-3.5">
+            <div
+              className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-2 border-[#3B5BDB] bg-[#EEF4FF] font-play text-base font-bold text-[#3B5BDB] transition-transform duration-1000 ${
+                breathState.active ? currentBreath.scale : 'scale-100'
+              }`}
+            >
+              {breathState.active ? `${breathState.remaining}s` : '4·2·6'}
             </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-semibold text-[#162033]">
+                {breathState.active ? currentBreath.label : 'เข้า 4 · พัก 2 · ออก 6 วิ'}
+              </p>
+              {breathState.completedRounds > 0 && (
+                <p className="mt-0.5 text-[11px] font-medium text-[#0F766E]">
+                  สำเร็จ {breathState.completedRounds} รอบ
+                </p>
+              )}
+            </div>
+          </div>
 
-            <div className="space-y-1">
-              <div className="flex justify-between text-[11px] text-[#4A5873]">
-                <span>ความคืบหน้ารอบนี้</span>
-                <span className="tabular-nums">{breathProgressPercent}%</span>
-              </div>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-[#DCE4F2]">
-                <div
-                  className="h-full rounded-full bg-[#3B5BDB] transition-all duration-700"
-                  style={{ width: `${breathProgressPercent}%` }}
-                />
-              </div>
-            </div>
+          <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-[#DCE4F2]">
+            <div
+              className="h-full rounded-full bg-[#3B5BDB] transition-all duration-700"
+              style={{ width: `${breathProgressPercent}%` }}
+            />
           </div>
         </div>
 
-        {/* Progressive Step-by-Step Body Awareness & Grounding */}
+        {/* Progressive Step-by-Step Body Awareness */}
         <div
           id="safeplace-body-card"
           className="flex flex-col justify-between rounded-2xl border border-[#CBE7DF] bg-[#F2FBF8] p-4"
         >
           <div>
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center justify-between gap-2">
               <h4 className="font-play text-sm font-bold text-[#162033]">
-                รับรู้ร่างกายและปัจจุบัน
+                รับรู้ร่างกาย
               </h4>
-              <span className="rounded-lg border border-[#CBE7DF] bg-white/90 px-2.5 py-0.5 text-[11px] font-medium text-[#0F766E]">
-                ขั้นที่ {bodyRoundStep}/{BODY_STEPS_PER_ROUND}
+              <span className="rounded-lg border border-[#CBE7DF] bg-white px-2 py-0.5 text-[11px] font-semibold text-[#0F766E]">
+                {bodyRoundStep}/{BODY_STEPS_PER_ROUND}
               </span>
             </div>
-            <p className="mt-1 text-xs text-[#4A5873]">
-              ครบ 3 ขั้น (หรือกดดีขึ้นแล้ว) รับ +1 สิทธิ์
-              {bodyCompletedRounds > 0 ? ` · ได้ +${bodyCompletedRounds}` : ''}
-            </p>
 
             {!bodyFeelBetter ? (
-              <div className="mt-3.5 rounded-2xl border border-[#CBE7DF] bg-white p-4 shadow-2xs">
-                <p className="text-sm sm:text-[15px] font-medium leading-relaxed text-[#162033]">
+              <div className="mt-3 rounded-2xl border border-[#CBE7DF] bg-white p-3.5">
+                <p className="text-xs sm:text-sm font-medium leading-relaxed text-[#162033]">
                   {currentBodyPrompt}
                 </p>
               </div>
             ) : (
-              <div className="mt-3.5 rounded-2xl border border-[#A7F3D0] bg-white p-4 shadow-2xs">
-                <div className="flex items-start gap-2.5">
-                  <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#0F766E]" />
-                  <div>
-                    <p className="text-sm font-semibold text-[#0F766E]">
-                      ดีใจด้วยนะที่ใจสบายขึ้นแล้ว
-                    </p>
-                    <p className="mt-0.5 text-xs text-[#4A5873]">
-                      ฝึกต่อหรือกลับไปสุ่มภาพเพิ่มได้
-                    </p>
-                  </div>
-                </div>
+              <div className="mt-3 flex items-center gap-2 rounded-2xl border border-[#A7F3D0] bg-white p-3.5">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-[#0F766E]" />
+                <p className="text-xs font-semibold text-[#0F766E]">
+                  สบายใจขึ้นแล้ว (+1 สิทธิ์)
+                </p>
               </div>
             )}
           </div>
 
-          <div className="mt-4 border-t border-[#D6EDE5] pt-3.5">
+          <div className="mt-3 pt-2">
             {!bodyFeelBetter ? (
-              <>
-                <p className="text-xs text-[#334155]">
-                  ถ้ายังไม่ดีขึ้น กดไปข้างหน้าเพื่อดูขั้นถัดไป
-                </p>
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  {bodyStepIndex > 0 && (
-                    <button
-                      type="button"
-                      onClick={handlePrevBodyStep}
-                      className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-[#CBE7DF] bg-white px-3 py-1.5 text-xs font-medium text-[#334155] hover:bg-[#ECFDF5]"
-                    >
-                      <ArrowLeft className="h-3.5 w-3.5" />
-                      ย้อนกลับ
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={handleNextBodyStep}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#0F766E] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#0D625B]"
-                  >
-                    ยังไม่ดีขึ้น · ไปข้างหน้า
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleCompleteBodyFeelBetter}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#0F766E]/40 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#0F766E] hover:bg-[#ECFDF5]"
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    ดีขึ้น / สบายใจแล้ว (+1 สิทธิ์)
-                  </button>
-                </div>
-              </>
-            ) : (
               <div className="flex flex-wrap items-center gap-2">
+                {bodyStepIndex > 0 && (
+                  <button
+                    type="button"
+                    onClick={handlePrevBodyStep}
+                    aria-label="ย้อนกลับ"
+                    className="inline-flex min-h-[34px] items-center justify-center rounded-xl border border-[#CBE7DF] bg-white px-2.5 py-1 text-xs font-medium text-[#334155] hover:bg-[#ECFDF5]"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleNextBodyStep}
+                  className="inline-flex min-h-[34px] flex-1 items-center justify-center gap-1 rounded-xl bg-[#0F766E] px-3 py-1 text-xs font-semibold text-white hover:bg-[#0D625B]"
+                >
+                  ถัดไป
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCompleteBodyFeelBetter}
+                  className="inline-flex min-h-[34px] items-center justify-center gap-1 rounded-xl border border-[#0F766E]/40 bg-white px-3 py-1 text-xs font-semibold text-[#0F766E] hover:bg-[#ECFDF5]"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  ดีขึ้นแล้ว
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={handleContinueBodyPractice}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#CBE7DF] bg-white px-3.5 py-1.5 text-xs font-medium text-[#0F766E] hover:bg-[#ECFDF5]"
+                  className="inline-flex min-h-[34px] flex-1 items-center justify-center gap-1 rounded-xl border border-[#CBE7DF] bg-white px-3 py-1 text-xs font-medium text-[#0F766E] hover:bg-[#ECFDF5]"
                 >
-                  ฝึกรับรู้ร่างกายต่อ (สะสม +1 สิทธิ์อีก)
+                  ฝึกต่อ
                   <ArrowRight className="h-3.5 w-3.5" />
                 </button>
                 {remainingDraws > 0 && (
                   <button
                     type="button"
                     onClick={goToGachaBox}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#3B5BDB] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#2F4BC4]"
+                    className="inline-flex min-h-[34px] items-center justify-center gap-1 rounded-xl bg-[#3B5BDB] px-3 py-1 text-xs font-semibold text-white hover:bg-[#2F4BC4]"
                   >
                     <Sparkles className="h-3.5 w-3.5" />
-                    ไปสุ่มลูกบอล (เหลือ {remainingDraws})
+                    ไปสุ่ม ({remainingDraws})
                   </button>
                 )}
               </div>

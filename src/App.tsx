@@ -712,23 +712,32 @@ export default function App() {
               />
             ) : (
               <div className="mx-auto max-w-5xl space-y-6">
-                {/* Quiet 2-Step Progress + Active Mode Notice */}
+                {/* Quiet 2-Step Progress + Back action */}
                 <div className="no-print flex flex-wrap items-center justify-between gap-2 text-xs text-[#4A5873]">
                   <div className="flex items-center gap-2">
                     <span className={pipelineStep === 'input' ? 'font-semibold text-[#3B5BDB]' : ''}>
-                      1. เล่าเรื่องที่คิด
+                      1. เล่าเรื่อง
                     </span>
                     <span aria-hidden="true">·</span>
                     <span className={pipelineStep === 'result' ? 'font-semibold text-[#3B5BDB]' : ''}>
-                      2. แผนภาพความคิด & พื้นที่ปลอดภัย
+                      2. แผนภาพ & พื้นที่ปลอดภัย
                     </span>
                   </div>
 
-                  {consent.lowStimulationMode && (
-                    <span className="font-medium text-[#B45309]">
-                      โหมดลดสิ่งกระตุ้น (ปิดภาพ)
-                    </span>
-                  )}
+                  <div className="flex items-center gap-3">
+                    {consent.lowStimulationMode && (
+                      <span className="font-medium text-[#B45309]">โหมดสงบ</span>
+                    )}
+                    {pipelineStep === 'result' && (
+                      <button
+                        type="button"
+                        onClick={() => setPipelineStep('input')}
+                        className="font-medium text-[#3B5BDB] hover:underline"
+                      >
+                        ← แก้ไขเรื่องที่เล่า
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {pipelineStep === 'input' && (
@@ -758,17 +767,7 @@ export default function App() {
                 )}
 
                 {pipelineStep === 'result' && displayedCbt && editedCbtResult && (
-                  <div className="space-y-6">
-                    <div className="no-print flex justify-end">
-                      <button
-                        type="button"
-                        onClick={() => setPipelineStep('input')}
-                        className="text-xs font-medium text-[#3B5BDB] hover:underline"
-                      >
-                        ← กลับไปแก้ไขเรื่องที่เล่า
-                      </button>
-                    </div>
-
+                  <div className="space-y-5">
                     <CbtCycleSvg
                       reflection={displayedCbt}
                       onChange={(updated) => {
@@ -795,17 +794,17 @@ export default function App() {
                         />
                       }
                       rightEditorActions={
-                        <div className="no-print rounded-3xl border border-[#DCE4F2] bg-white p-4 sm:p-5 shadow-sm">
-                          <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
-                            <button
-                              type="button"
-                              onClick={handleSaveToLocalEncryptedHistory}
-                              className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#3B5BDB] px-4 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-[#2F4AC2]"
-                            >
-                              <Save className="h-4 w-4 shrink-0" />
-                              บันทึกแบบเข้ารหัสบนเครื่อง
-                            </button>
+                        <div className="no-print rounded-3xl border border-[#DCE4F2] bg-white p-4 shadow-sm space-y-2.5">
+                          <button
+                            type="button"
+                            onClick={handleSaveToLocalEncryptedHistory}
+                            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#3B5BDB] px-4 py-2 text-sm font-semibold text-white hover:bg-[#2F4AC2]"
+                          >
+                            <Save className="h-4 w-4 shrink-0" />
+                            บันทึกเข้ารหัสบนเครื่อง
+                          </button>
 
+                          <div className="grid grid-cols-2 gap-2">
                             <button
                               type="button"
                               onClick={() =>
@@ -818,38 +817,38 @@ export default function App() {
                                   userEdited: userEditedCbt,
                                 })
                               }
-                              className="inline-flex min-h-[42px] items-center justify-center rounded-xl border border-[#DCE4F2] bg-white px-3.5 py-2 text-xs sm:text-sm font-medium text-[#162033] hover:bg-[#F4F7FB]"
+                              className="inline-flex min-h-[38px] items-center justify-center rounded-xl border border-[#DCE4F2] bg-white px-3 py-1.5 text-xs font-medium text-[#162033] hover:bg-[#F4F7FB]"
                             >
-                              ส่งออกข้อความ (.TXT)
+                              ส่งออก .TXT
                             </button>
 
                             <button
                               type="button"
                               onClick={handleResetSession}
-                              className="inline-flex min-h-[42px] items-center justify-center rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3.5 py-2 text-xs sm:text-sm font-medium text-[#334155] hover:bg-[#EEF4FF]"
+                              className="inline-flex min-h-[38px] items-center justify-center rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-1.5 text-xs font-medium text-[#334155] hover:bg-[#EEF4FF]"
                             >
-                              เริ่มบันทึกเรื่องใหม่
+                              บันทึกเรื่องใหม่
                             </button>
                           </div>
 
                           {savedNotice && (
-                            <div className="mt-3 flex flex-col gap-2 rounded-2xl border border-[#A7F3D0] bg-[#ECFDF5] p-3.5">
-                              <p className="flex items-center gap-2 text-xs font-medium text-[#0F766E]">
+                            <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#A7F3D0] bg-[#ECFDF5] px-3.5 py-2.5">
+                              <span className="flex items-center gap-1.5 text-xs font-medium text-[#0F766E]">
                                 <CheckCircle2 className="h-4 w-4 shrink-0" />
-                                บันทึกลง Thought Record Diary แล้ว
-                              </p>
+                                บันทึกแล้ว
+                              </span>
                               <button
                                 type="button"
                                 onClick={() => setActiveTab('history')}
-                                className="inline-flex min-h-[36px] items-center justify-center rounded-xl bg-[#0F766E] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#0D625B]"
+                                className="rounded-xl bg-[#0F766E] px-3 py-1 text-xs font-semibold text-white hover:bg-[#0D625B]"
                               >
-                                เปิด Thought Record Diary →
+                                เปิด Diary →
                               </button>
                             </div>
                           )}
 
                           {apiError && (
-                            <p className="mt-2.5 text-xs text-[#B91C1C]">{apiError}</p>
+                            <p className="text-xs text-[#B91C1C]">{apiError}</p>
                           )}
                         </div>
                       }
@@ -865,37 +864,32 @@ export default function App() {
 
                     <SafePlaceLargeModal controller={safePlaceController} />
 
-                    {/* Step 6: Resonance Feedback */}
-                    <section className="no-print rounded-3xl border border-[#DCE4F2] bg-white p-6 shadow-sm">
-                      <div>
-                        <h3 className="font-play text-base font-bold text-[#162033]">
-                          ส่วนนี้ตรงกับความรู้สึกแค่ไหน?
-                        </h3>
-                        <p className="mt-0.5 text-xs text-[#4A5873]">
-                          แก้ไขด้านบนหรือบันทึกเก็บไว้ส่วนตัวได้
-                        </p>
-                        <div className="mt-3 flex flex-wrap gap-2">
-                          {[
-                            { score: 1, label: 'ยังไม่ตรงเลย' },
-                            { score: 2, label: 'ตรงเล็กน้อย' },
-                            { score: 3, label: 'ตรงปานกลาง' },
-                            { score: 4, label: 'ค่อนข้างตรง' },
-                            { score: 5, label: 'ตรงกับใจมาก' },
-                          ].map((opt) => (
-                            <button
-                              key={opt.score}
-                              type="button"
-                              onClick={() => setResonanceScore(opt.score)}
-                              className={`min-h-[38px] rounded-xl px-3 py-1.5 text-xs font-medium transition-colors ${
-                                resonanceScore === opt.score
-                                  ? 'bg-[#3B5BDB] text-white'
-                                  : 'border border-[#DCE4F2] bg-[#F8FAFD] text-[#334155] hover:bg-[#EEF4FF]'
-                              }`}
-                            >
-                              {opt.score}. {opt.label}
-                            </button>
-                          ))}
-                        </div>
+                    {/* Step 6: Compact Resonance Feedback */}
+                    <section className="no-print flex flex-col gap-3 rounded-3xl border border-[#DCE4F2] bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+                      <h3 className="font-play text-sm sm:text-base font-bold text-[#162033]">
+                        ตรงกับความรู้สึกแค่ไหน?
+                      </h3>
+                      <div className="grid grid-cols-5 gap-1.5">
+                        {[
+                          { score: 1, label: 'น้อยสุด' },
+                          { score: 2, label: 'น้อย' },
+                          { score: 3, label: 'กลาง' },
+                          { score: 4, label: 'มาก' },
+                          { score: 5, label: 'มากสุด' },
+                        ].map((opt) => (
+                          <button
+                            key={opt.score}
+                            type="button"
+                            onClick={() => setResonanceScore(opt.score)}
+                            className={`min-h-[38px] rounded-xl px-2.5 py-1 text-xs font-medium transition-colors ${
+                              resonanceScore === opt.score
+                                ? 'bg-[#3B5BDB] text-white'
+                                : 'border border-[#DCE4F2] bg-[#F8FAFD] text-[#334155] hover:bg-[#EEF4FF]'
+                            }`}
+                          >
+                            {opt.score} · {opt.label}
+                          </button>
+                        ))}
                       </div>
                     </section>
                   </div>

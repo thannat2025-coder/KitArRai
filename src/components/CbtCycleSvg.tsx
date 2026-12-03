@@ -1,9 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Brain,
   Check,
-  ChevronDown,
-  ChevronUp,
   Edit3,
   Eye,
   EyeOff,
@@ -77,49 +74,42 @@ type CycleNodeKey =
 const NODE_META: {
   key: CycleNodeKey;
   title: string;
-  subtitle: string;
   activeClass: string;
 }[] = [
   {
     key: 'situation',
     title: 'สถานการณ์',
-    subtitle: 'สิ่งที่เกิดขึ้นรอบตัว',
     activeClass: 'bg-[#3B5BDB] text-white',
   },
   {
     key: 'automatic_thoughts',
-    title: 'ความคิดที่ผุดขึ้น',
-    subtitle: 'เสียงในใจหรือมุมมองแรก',
+    title: 'ความคิด',
     activeClass: 'bg-[#4338CA] text-white',
   },
   {
     key: 'cognitive_biases',
-    title: 'อคติทางความคิด',
-    subtitle: 'ทางลัดความคิดที่อาจทำงานอยู่',
+    title: 'อคติ',
     activeClass: 'bg-[#BE123C] text-white',
   },
   {
     key: 'emotions',
-    title: 'ความรู้สึกและระดับ',
-    subtitle: 'ปรับระดับความเข้มข้นได้เอง',
+    title: 'อารมณ์',
     activeClass: 'bg-[#D97706] text-white',
   },
   {
     key: 'physical_sensations',
-    title: 'อาการทางกาย',
-    subtitle: 'สัญญาณที่ร่างกายบอก',
+    title: 'ร่างกาย',
     activeClass: 'bg-[#0F766E] text-white',
   },
   {
     key: 'behaviors_or_urges',
-    title: 'การกระทำ / แรงกระตุ้น',
-    subtitle: 'สิ่งที่ทำลงไปหรืออยากทำ',
+    title: 'การกระทำ',
     activeClass: 'bg-[#6D28D9] text-white',
   },
 ];
 
 function wrapPreview(text: string, max = 46): string {
-  if (!text) return 'ยังไม่ได้ระบุ';
+  if (!text) return '—';
   return text.length > max ? `${text.slice(0, max)}…` : text;
 }
 
@@ -140,7 +130,6 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
   rightSidebarExtra,
 }) => {
   const [selectedNode, setSelectedNode] = useState<CycleNodeKey>('automatic_thoughts');
-  const [showLearnMore, setShowLearnMore] = useState(false);
   const [newEmotionLabel, setNewEmotionLabel] = useState('');
   const [newEmotionScore10, setNewEmotionScore10] = useState<number>(5);
 
@@ -288,17 +277,17 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
       ? reflection.emotions
           .map((e) => {
             const s10 = getEmotionScore10(e);
-            return s10 !== null ? `${e.label} (${s10}/10)` : `${e.label} (ยังไม่ให้คะแนน)`;
+            return s10 !== null ? `${e.label} ${s10}/10` : e.label;
           })
           .join(' · ')
-      : 'ยังไม่ได้ระบุอารมณ์';
+      : '—';
 
   const biasSvgPreview =
     biases.length > 0
       ? biases.length > 1
         ? `${wrapPreview(biases[0].name_th.split('(')[0].trim(), 20)} (+${biases.length - 1})`
         : wrapPreview(biases[0].name_th.split('(')[0].trim(), 25)
-      : 'ยังไม่พบเด่นชัด (แตะเพื่อเพิ่ม)';
+      : '—';
 
   const handleEmotionScore10 = (index: number, score10: number) => {
     const clamped = Math.max(0, Math.min(10, Math.round(score10)));
@@ -413,11 +402,10 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-stretch">
         <div className="flex flex-col gap-6 lg:col-span-7">
           <div className="rounded-3xl border border-[#DCE4F2] bg-white p-5 sm:p-6 shadow-sm">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="mb-3 flex items-center justify-between gap-2">
             <h3 className="font-play text-base font-bold text-[#162033]">
-              แผนภาพความคิดและอารมณ์
+              แผนภาพความคิด 5 ส่วน
             </h3>
-            <span className="text-xs text-[#4A5873]">แตะที่กล่องเพื่อแก้ไข</span>
           </div>
 
           <div className="w-full overflow-x-auto">
@@ -496,7 +484,7 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                   strokeWidth={selectedNode === 'situation' ? '2.5' : '1.4'}
                 />
                 <text x="360" y="36" textAnchor="middle" fontSize="13" fontWeight="700" fill="#2B4ACB">
-                  1. สถานการณ์ที่เกิดขึ้น
+                  1. สถานการณ์
                 </text>
                 <text x="360" y="62" textAnchor="middle" fontSize="13" fill="#162033">
                   {wrapPreview(reflection.situation, 42)}
@@ -515,41 +503,38 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                   stroke="#4338CA"
                   strokeWidth={selectedNode === 'automatic_thoughts' ? '2.5' : '1.4'}
                 />
-                <text x="155" y="174" textAnchor="middle" fontSize="13" fontWeight="700" fill="#3730A3">
-                  2. ความคิดที่ผุดขึ้นในใจ
+                <text x="155" y="176" textAnchor="middle" fontSize="13" fontWeight="700" fill="#3730A3">
+                  2. ความคิด
                 </text>
-                <text x="155" y="201" textAnchor="middle" fontSize="13" fill="#162033">
+                <text x="155" y="203" textAnchor="middle" fontSize="13" fill="#162033">
                   {wrapPreview(reflection.automatic_thoughts, 28)}
                 </text>
-                <text x="155" y="224" textAnchor="middle" fontSize="11" fill="#4338CA">
-                  {reflection.thought_belief_percent !== null &&
-                  reflection.thought_belief_percent !== undefined
-                    ? `เชื่อความคิดนี้ ${reflection.thought_belief_percent}%`
-                    : '(ยังไม่ระบุ % ความเชื่อ · แตะเพื่อเพิ่ม)'}
-                </text>
+                {reflection.thought_belief_percent !== null &&
+                  reflection.thought_belief_percent !== undefined && (
+                    <text x="155" y="225" textAnchor="middle" fontSize="11" fill="#4338CA">
+                      เชื่อ {reflection.thought_belief_percent}%
+                    </text>
+                  )}
               </g>
 
               {/* Node 2B: Cognitive Biases Lens (Center Bridge) */}
               <g onClick={() => setSelectedNode('cognitive_biases')} className="cursor-pointer" role="button" tabIndex={0}>
                 <rect
                   x="230"
-                  y="252"
+                  y="256"
                   width="260"
-                  height="92"
+                  height="82"
                   rx="18"
                   fill={selectedNode === 'cognitive_biases' ? '#FFE4E6' : '#FFF1F2'}
                   stroke="#BE123C"
                   strokeWidth={selectedNode === 'cognitive_biases' ? '2.5' : '1.6'}
                   strokeDasharray={biases.length === 0 ? '5 3' : undefined}
                 />
-                <text x="360" y="277" textAnchor="middle" fontSize="13" fontWeight="700" fill="#BE123C">
-                  เลนส์อคติทางความคิด ({biases.length})
+                <text x="360" y="284" textAnchor="middle" fontSize="13" fontWeight="700" fill="#BE123C">
+                  อคติทางความคิด ({biases.length})
                 </text>
-                <text x="360" y="303" textAnchor="middle" fontSize="12.5" fontWeight="600" fill="#162033">
+                <text x="360" y="312" textAnchor="middle" fontSize="12.5" fontWeight="600" fill="#162033">
                   {biasSvgPreview}
-                </text>
-                <text x="360" y="326" textAnchor="middle" fontSize="11" fill="#9F1239">
-                  Cognitive Biases · แตะเพื่อดูหรือปรับแก้
                 </text>
               </g>
 
@@ -565,14 +550,11 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                   stroke="#D97706"
                   strokeWidth={selectedNode === 'emotions' ? '2.5' : '1.4'}
                 />
-                <text x="565" y="174" textAnchor="middle" fontSize="13" fontWeight="700" fill="#B45309">
-                  3. อารมณ์และคะแนน (เต็ม 10)
+                <text x="565" y="176" textAnchor="middle" fontSize="13" fontWeight="700" fill="#B45309">
+                  3. อารมณ์ (/10)
                 </text>
-                <text x="565" y="201" textAnchor="middle" fontSize="13" fill="#162033">
+                <text x="565" y="206" textAnchor="middle" fontSize="13" fill="#162033">
                   {wrapPreview(emotionSummary, 28)}
-                </text>
-                <text x="565" y="224" textAnchor="middle" fontSize="11" fill="#B45309">
-                  (แตะเพื่อปรับคะแนน 0–10)
                 </text>
               </g>
 
@@ -588,10 +570,10 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                   stroke="#0F766E"
                   strokeWidth={selectedNode === 'physical_sensations' ? '2.5' : '1.4'}
                 />
-                <text x="157" y="402" textAnchor="middle" fontSize="13" fontWeight="700" fill="#0F766E">
-                  4. อาการทางร่างกาย
+                <text x="157" y="404" textAnchor="middle" fontSize="13" fontWeight="700" fill="#0F766E">
+                  4. ร่างกาย
                 </text>
-                <text x="157" y="430" textAnchor="middle" fontSize="13" fill="#162033">
+                <text x="157" y="432" textAnchor="middle" fontSize="13" fill="#162033">
                   {wrapPreview(reflection.physical_sensations, 30)}
                 </text>
               </g>
@@ -608,79 +590,31 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                   stroke="#6D28D9"
                   strokeWidth={selectedNode === 'behaviors_or_urges' ? '2.5' : '1.4'}
                 />
-                <text x="562" y="402" textAnchor="middle" fontSize="13" fontWeight="700" fill="#5B21B6">
-                  5. การกระทำหรือแรงกระตุ้น
+                <text x="562" y="404" textAnchor="middle" fontSize="13" fontWeight="700" fill="#5B21B6">
+                  5. การกระทำ
                 </text>
-                <text x="562" y="430" textAnchor="middle" fontSize="13" fill="#162033">
+                <text x="562" y="432" textAnchor="middle" fontSize="13" fill="#162033">
                   {wrapPreview(reflection.behaviors_or_urges, 30)}
                 </text>
               </g>
             </svg>
           </div>
 
-          {/* Cognitive Biases Quick Strip directly visible under the diagram */}
-          <div className="mt-4 rounded-2xl border border-[#FECDD3] bg-[#FFF1F2]/70 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Brain className="h-4 w-4 text-[#BE123C]" />
-                <h4 className="font-play text-sm font-bold text-[#162033]">
-                  อคติทางความคิดที่สังเกตได้
-                </h4>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedNode('cognitive_biases')}
-                className="text-xs font-semibold text-[#BE123C] hover:underline"
-              >
-                แก้ไข / เพิ่มเอง →
-              </button>
+          {biases.length > 0 && (
+            <div className="mt-3 space-y-2 border-t border-[#E8EDF7] pt-3">
+              {biases.map((bias, idx) => (
+                <div
+                  key={`${bias.name_th}-${idx}`}
+                  className="rounded-xl border border-[#FECDD3] bg-[#FFF1F2]/60 px-3.5 py-2.5"
+                >
+                  <p className="text-xs font-bold text-[#9F1239]">{bias.name_th}</p>
+                  {bias.gentle_reframe_question && (
+                    <p className="mt-0.5 text-xs text-[#0F766E]">{bias.gentle_reframe_question}</p>
+                  )}
+                </div>
+              ))}
             </div>
-
-            {biases.length === 0 ? (
-              <p className="mt-1.5 text-xs text-[#4A5873]">
-                ยังไม่พบเด่นชัด (กด &ldquo;แก้ไข / เพิ่มเอง&rdquo; เพื่อเลือกเพิ่มได้)
-              </p>
-            ) : (
-              <div className="mt-2.5 space-y-2">
-                {biases.map((bias, idx) => (
-                  <div
-                    key={`${bias.name_th}-${idx}`}
-                    className="rounded-xl border border-[#FECDD3] bg-white p-3"
-                  >
-                    <p className="text-xs font-bold text-[#9F1239]">{bias.name_th}</p>
-                    {bias.clue_from_text && (
-                      <p className="mt-1 text-xs text-[#4A5873]">
-                        <span className="font-semibold text-[#162033]">สัญญาณจากเรื่อง:</span>{' '}
-                        {bias.clue_from_text}
-                      </p>
-                    )}
-                    {bias.gentle_reframe_question && (
-                      <p className="mt-1 text-xs text-[#0F766E]">
-                        <span className="font-semibold">คำถามชวนสังเกต:</span>{' '}
-                        {bias.gentle_reframe_question}
-                      </p>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="mt-3 border-t border-[#E8EDF7] pt-3">
-            <button
-              type="button"
-              onClick={() => setShowLearnMore((v) => !v)}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#3B5BDB] hover:underline"
-            >
-              {showLearnMore ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-              หลักการ 5-Part CBT & อคติทางความคิด
-            </button>
-            {showLearnMore && (
-              <p className="mt-2 text-xs leading-relaxed text-[#4A5873]">
-                <strong>5-Part CBT</strong> มองว่าเหตุการณ์ ความคิด อารมณ์ กาย และพฤติกรรมเชื่อมโยงกัน ส่วน <strong>อคติทางความคิด</strong> คือทางลัดอัตโนมัติของสมองเวลาเครียด การรู้ชื่อช่วยให้ถอยออกมาสังเกตใจได้ง่ายขึ้น
-              </p>
-            )}
-          </div>
+          )}
           </div>
 
           {belowDiagramExtra}
@@ -688,21 +622,21 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
 
         {/* Right Column: User Agency Direct Editor Panel at Top + Safe Place Gacha below it */}
         <div className="flex flex-col gap-6 lg:col-span-5">
-          <div className="rounded-3xl border border-[#DCE4F2] bg-white p-5 sm:p-6 shadow-sm">
+          <div className="rounded-3xl border border-[#DCE4F2] bg-white p-5 shadow-sm">
             <div className="flex items-center gap-2">
               <Edit3 className="h-4 w-4 text-[#3B5BDB]" />
               <h3 className="font-play text-base font-bold text-[#162033]">
-                ปรับแก้ข้อความ อคติทางความคิด และระดับอารมณ์
+                แก้ไขรายละเอียด
               </h3>
             </div>
 
-          <div className="mt-3 flex flex-wrap gap-1.5">
+          <div className="mt-3 grid grid-cols-3 gap-1.5">
             {NODE_META.map((node) => (
               <button
                 key={node.key}
                 type="button"
                 onClick={() => setSelectedNode(node.key)}
-                className={`min-h-[36px] rounded-xl px-3 py-1.5 text-xs font-medium transition-colors ${
+                className={`min-h-[36px] rounded-xl px-2 py-1.5 text-xs font-medium transition-colors ${
                   selectedNode === node.key
                     ? node.activeClass
                     : 'bg-[#F4F7FB] text-[#334155] hover:bg-[#E8EDF7]'
@@ -715,30 +649,23 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
 
           <div className="mt-4">
             {selectedNode === 'emotions' ? (
-              <div className="space-y-4">
-                <p className="text-xs text-[#4A5873]">
-                  ให้คะแนนความรู้สึก 0–10 ตามจริง
-                </p>
-                {reflection.emotions.length === 0 ? (
-                  <p className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-3 text-xs text-[#92400E]">
-                    ยังไม่ได้ระบุอารมณ์ เพิ่มได้ด้านล่าง
-                  </p>
-                ) : (
+              <div className="space-y-3">
+                {reflection.emotions.length > 0 &&
                   reflection.emotions.map((em, idx) => {
                     const score10 = getEmotionScore10(em);
                     return (
-                      <div key={idx} className="rounded-2xl border border-[#FDE68A] bg-[#FFFBEB]/60 p-3.5">
+                      <div key={idx} className="rounded-2xl border border-[#FDE68A] bg-[#FFFBEB]/60 p-3">
                         <div className="flex items-center justify-between gap-2">
                           <input
                             type="text"
                             value={em.label}
                             onChange={(e) => handleEmotionLabel(idx, e.target.value)}
                             aria-label={`ชื่ออารมณ์ที่ ${idx + 1}`}
-                            className="w-40 rounded-lg border border-[#DCE4F2] bg-white px-2.5 py-1 text-sm font-medium text-[#162033]"
+                            className="w-36 rounded-lg border border-[#DCE4F2] bg-white px-2.5 py-1 text-sm font-medium text-[#162033]"
                           />
                           <div className="flex items-center gap-2">
                             <span className="font-mono text-sm font-semibold text-[#B45309] tabular-nums">
-                              {score10 !== null ? `${score10}/10` : 'ยังไม่ให้คะแนน'}
+                              {score10 !== null ? `${score10}/10` : '-/10'}
                             </span>
                             <button
                               type="button"
@@ -757,32 +684,31 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                           step={1}
                           value={score10 ?? 5}
                           onChange={(e) => handleEmotionScore10(idx, Number(e.target.value))}
-                          aria-label={`ระดับความเข้มข้นของ ${em.label} (เต็ม 10)`}
-                          className="mt-2.5 w-full accent-[#D97706]"
+                          aria-label={`ระดับ ${em.label} (เต็ม 10)`}
+                          className="mt-2 w-full accent-[#D97706]"
                         />
-                        <div className="mt-1 flex justify-between text-[10px] text-[#78350F]">
-                          <span>0 (ไม่รู้สึก)</span>
-                          <span>5 (ปานกลาง)</span>
-                          <span>10 (มากที่สุด)</span>
+                        <div className="mt-0.5 flex justify-between text-[10px] text-[#78350F]">
+                          <span>0</span>
+                          <span>5</span>
+                          <span>10</span>
                         </div>
                       </div>
                     );
-                  })
-                )}
+                  })}
 
-                <div className="flex flex-wrap items-center gap-2 pt-1">
+                <div className="flex items-center gap-2">
                   <input
                     type="text"
                     value={newEmotionLabel}
                     onChange={(e) => setNewEmotionLabel(e.target.value)}
-                    placeholder="เพิ่มความรู้สึก (เช่น กังวล, เศร้า)..."
-                    className="flex-1 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-1.5 text-xs text-[#162033]"
+                    placeholder="เพิ่มอารมณ์ (เช่น กังวล, เศร้า)"
+                    className="flex-1 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-2 text-xs text-[#162033]"
                   />
                   <button
                     type="button"
                     disabled={!newEmotionLabel.trim()}
                     onClick={() => handleAddEmotion(newEmotionLabel, newEmotionScore10)}
-                    className="inline-flex items-center gap-1 rounded-xl bg-[#D97706] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#B45309] disabled:opacity-45"
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-xl bg-[#D97706] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#B45309] disabled:opacity-45"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     เพิ่ม
@@ -790,25 +716,21 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                 </div>
               </div>
             ) : selectedNode === 'cognitive_biases' ? (
-              <div className="space-y-4">
-                <p className="text-xs text-[#4A5873]">
-                  แก้ไข ลบ หรือเพิ่มอคติทางความคิดที่ตรงกับเรื่องนี้ได้ตามต้องการ
-                </p>
-
+              <div className="space-y-3">
                 {biases.map((bias, idx) => (
-                  <div key={idx} className="rounded-2xl border border-[#FECDD3] bg-[#FFF1F2]/50 p-3.5 space-y-2.5">
+                  <div key={idx} className="rounded-2xl border border-[#FECDD3] bg-[#FFF1F2]/50 p-3 space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <input
                         type="text"
                         value={bias.name_th}
                         onChange={(e) => handleUpdateBias(idx, { name_th: e.target.value })}
-                        placeholder="ชื่ออคติทางความคิด"
+                        placeholder="ชื่ออคติ"
                         className="w-full rounded-lg border border-[#DCE4F2] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#9F1239]"
                       />
                       <button
                         type="button"
                         onClick={() => handleRemoveBias(idx)}
-                        aria-label="ลบอคติทางความคิดนี้"
+                        aria-label="ลบอคตินี้"
                         className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#FECACA] bg-white text-[#B91C1C] hover:bg-[#FEF2F2]"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -818,7 +740,7 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                       type="text"
                       value={bias.clue_from_text}
                       onChange={(e) => handleUpdateBias(idx, { clue_from_text: e.target.value })}
-                      placeholder="ประโยคหรือบริบทที่ชวนให้สังเกต"
+                      placeholder="สัญญาณจากข้อความ"
                       className="w-full rounded-lg border border-[#DCE4F2] bg-white px-2.5 py-1.5 text-xs text-[#162033]"
                     />
                     <textarea
@@ -827,70 +749,57 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                       onChange={(e) =>
                         handleUpdateBias(idx, { gentle_reframe_question: e.target.value })
                       }
-                      placeholder="คำถามชวนสำรวจมุมมองอย่างอ่อนโยน"
+                      placeholder="คำถามชวนทบทวน"
                       className="w-full rounded-lg border border-[#DCE4F2] bg-white px-2.5 py-1.5 text-xs text-[#0F766E]"
                     />
                   </div>
                 ))}
 
-                <div>
-                  <p className="text-xs font-semibold text-[#162033]">
-                    เพิ่มรูปแบบอคติทางความคิดที่พบบ่อย:
-                  </p>
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {COGNITIVE_BIAS_PRESETS.map((preset) => {
-                      const alreadyAdded = biases.some((b) => b.name_th === preset.name_th);
-                      return (
-                        <button
-                          key={preset.name_th}
-                          type="button"
-                          disabled={alreadyAdded}
-                          onClick={() => handleAddPresetBias(preset.name_th, preset.defaultQuestion)}
-                          title={preset.shortDescription}
-                          className="inline-flex items-center gap-1 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-2.5 py-1.5 text-xs text-[#334155] hover:border-[#BE123C] hover:bg-[#FFF1F2] disabled:opacity-45"
-                        >
-                          <Plus className="h-3 w-3 text-[#BE123C]" />
-                          {preset.name_th.split('(')[0].trim()}
-                        </button>
-                      );
-                    })}
-                  </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {COGNITIVE_BIAS_PRESETS.map((preset) => {
+                    const alreadyAdded = biases.some((b) => b.name_th === preset.name_th);
+                    return (
+                      <button
+                        key={preset.name_th}
+                        type="button"
+                        disabled={alreadyAdded}
+                        onClick={() => handleAddPresetBias(preset.name_th, preset.defaultQuestion)}
+                        title={preset.shortDescription}
+                        className="inline-flex items-center gap-1 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-2.5 py-1 text-[11px] text-[#334155] hover:border-[#BE123C] hover:bg-[#FFF1F2] disabled:opacity-45"
+                      >
+                        <Plus className="h-3 w-3 text-[#BE123C]" />
+                        {preset.name_th.split('(')[0].trim()}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             ) : (
               <div className="space-y-3">
-                <div>
-                  <label className="block text-sm font-semibold text-[#162033]">
-                    {NODE_META.find((n) => n.key === selectedNode)?.title}
-                  </label>
-                  <p className="mt-0.5 text-xs text-[#4A5873]">
-                    {NODE_META.find((n) => n.key === selectedNode)?.subtitle}
-                  </p>
-                  <textarea
-                    rows={4}
-                    value={reflection[selectedNode]}
-                    placeholder="ยังไม่ได้ระบุในบันทึก (พิมพ์เพิ่มเติมตรงนี้ได้)"
-                    onChange={(e) =>
-                      onChange({
-                        ...reflection,
-                        [selectedNode]: e.target.value,
-                      })
-                    }
-                    className="mt-2.5 w-full rounded-2xl border border-[#CBD5E1] bg-[#F8FAFD] p-3.5 text-sm leading-relaxed text-[#162033] focus:border-[#3B5BDB] focus:bg-white focus:outline-none"
-                  />
-                </div>
+                <textarea
+                  rows={4}
+                  value={reflection[selectedNode]}
+                  placeholder="พิมพ์เพิ่มเติม..."
+                  onChange={(e) =>
+                    onChange({
+                      ...reflection,
+                      [selectedNode]: e.target.value,
+                    })
+                  }
+                  className="w-full rounded-2xl border border-[#CBD5E1] bg-[#F8FAFD] p-3.5 text-sm leading-relaxed text-[#162033] focus:border-[#3B5BDB] focus:bg-white focus:outline-none"
+                />
 
                 {selectedNode === 'automatic_thoughts' && (
-                  <div className="rounded-2xl border border-[#C7D4F4] bg-[#EEF4FF]/60 p-3.5">
+                  <div className="rounded-2xl border border-[#C7D4F4] bg-[#EEF4FF]/60 p-3">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-[#162033]">
-                        เชื่อความคิดนี้กี่เปอร์เซ็นต์ (เต็ม 100%)
+                        เชื่อความคิดนี้
                       </span>
                       <span className="font-mono text-xs font-bold text-[#3B5BDB] tabular-nums">
                         {reflection.thought_belief_percent !== null &&
                         reflection.thought_belief_percent !== undefined
                           ? `${reflection.thought_belief_percent}%`
-                          : 'ยังไม่ระบุ'}
+                          : '—'}
                       </span>
                     </div>
                     <input
@@ -922,129 +831,113 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
       </div>
 
       {/* 3. Reflective Mirror Summary */}
-      <div className="rounded-3xl border border-[#DCE4F2] bg-white p-6 sm:p-7 shadow-sm">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-[#4A5873]">
-              <span className="inline-flex items-center gap-1 font-medium text-[#0F766E]">
-                <ShieldCheck className="h-3.5 w-3.5" />
-                ซ่อนข้อมูลส่วนตัว {autoMaskedCount} จุด
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>สกัดเฉพาะเรื่องที่เล่าจริง</span>
-            </div>
-            <h2 className="font-play mt-1 text-xl font-bold text-[#162033]">
-              สรุปความคิดของคุณ
+      <div className="rounded-3xl border border-[#DCE4F2] bg-white p-5 sm:p-6 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h2 className="font-play text-lg font-bold text-[#162033]">
+              สรุปความคิด
             </h2>
+            {autoMaskedCount > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-lg bg-[#ECFDF5] px-2 py-0.5 text-[11px] font-medium text-[#0F766E]">
+                <ShieldCheck className="h-3 w-3" />
+                ซ่อนชื่อ {autoMaskedCount} จุด
+              </span>
+            )}
           </div>
 
           {hasMappingTable && (
             <button
               type="button"
               onClick={() => onToggleRehydrate(!rehydrateEnabled)}
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3.5 py-1.5 text-xs font-medium text-[#162033] hover:bg-[#EEF4FF] shrink-0"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-1 text-xs font-medium text-[#162033] hover:bg-[#EEF4FF] shrink-0"
             >
               {rehydrateEnabled ? (
                 <>
                   <EyeOff className="h-3.5 w-3.5 text-[#3B5BDB]" />
-                  แสดงเป็นรหัสปิดบังตัวตน
+                  ซ่อนชื่อจริง
                 </>
               ) : (
                 <>
                   <Eye className="h-3.5 w-3.5 text-[#3B5BDB]" />
-                  แทนชื่อจริงคืนเฉพาะบนเครื่อง
+                  แสดงชื่อจริง
                 </>
               )}
             </button>
           )}
         </div>
 
-        <p className="mt-4 text-base leading-relaxed text-[#1E293B]">
+        <p className="mt-3 text-sm sm:text-base leading-relaxed text-[#1E293B]">
           {reflection.empathic_reflection}
         </p>
 
         {reflection.gentle_next_step && (
-          <div className="mt-4 rounded-2xl border border-[#FDE68A] bg-[#FFFBEB] p-4">
-            <div className="text-xs font-semibold text-[#B45309]">
-              ก้าวเล็กๆ ที่อาจช่วยประคับประคองใจ
-            </div>
-            <p className="mt-1 text-sm leading-relaxed text-[#451A03]">
+          <div className="mt-3.5 rounded-2xl border border-[#FDE68A] bg-[#FFFBEB] px-4 py-3">
+            <p className="text-xs sm:text-sm leading-relaxed text-[#451A03]">
+              <strong className="text-[#B45309]">ก้าวถัดไป: </strong>
               {reflection.gentle_next_step}
             </p>
           </div>
         )}
       </div>
 
-      {/* 4. Opt-in Question for Incomplete 5-Part CBT (Ask First -> Then Type or Voice Record) */}
+      {/* 4. Opt-in Question for Incomplete 5-Part CBT */}
       {hasIncompleteCbt && (
-        <div className="rounded-3xl border border-[#FDE68A] bg-[#FFFBEB]/90 p-5 sm:p-6 shadow-sm">
+        <div className="rounded-3xl border border-[#FDE68A] bg-[#FFFBEB]/90 p-5 shadow-sm">
           {wantsToAddMissing === 'ask' && (
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-start gap-3">
-                <HelpCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#B45309]" />
-                <div>
-                  <h3 className="font-play text-base font-bold text-[#162033]">
-                    ยังมีบางข้อที่เว้นว่าง — อยากเติมเพิ่มไหม?
-                  </h3>
-                  <p className="mt-1 text-xs text-[#78350F]">
-                    ยังว่าง: {missingSummaryLabels.join(' · ')}
-                  </p>
-                </div>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center gap-2.5">
+                <HelpCircle className="h-4 w-4 shrink-0 text-[#B45309]" />
+                <p className="text-xs sm:text-sm font-medium text-[#162033]">
+                  ยังว่าง: <span className="text-[#78350F]">{missingSummaryLabels.join(' · ')}</span>
+                </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => setWantsToAddMissing('yes')}
-                  className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#D97706] px-4 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-[#B45309]"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#D97706] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#B45309]"
                 >
-                  <Mic className="h-4 w-4" />
-                  เติมเพิ่ม (พิมพ์ / พูด)
+                  <Mic className="h-3.5 w-3.5" />
+                  เติมเพิ่ม
                 </button>
                 <button
                   type="button"
                   onClick={() => setWantsToAddMissing('no')}
-                  className="inline-flex min-h-[42px] items-center justify-center rounded-xl border border-[#FDE68A] bg-white px-4 py-2 text-xs font-medium text-[#78350F] hover:bg-[#FEF3C7]"
+                  className="inline-flex min-h-[38px] items-center rounded-xl border border-[#FDE68A] bg-white px-3.5 py-1.5 text-xs font-medium text-[#78350F] hover:bg-[#FEF3C7]"
                 >
-                  ข้ามไปก่อน
+                  ข้าม
                 </button>
               </div>
             </div>
           )}
 
           {wantsToAddMissing === 'no' && (
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-xs text-[#78350F]">
-                ข้ามส่วนที่เว้นว่างไว้ก่อน
-              </p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs text-[#78350F]">ข้ามส่วนที่ว่างไว้</p>
               <button
                 type="button"
                 onClick={() => setWantsToAddMissing('yes')}
-                className="self-start text-xs font-semibold text-[#B45309] underline underline-offset-4 hover:text-[#92400E] sm:self-auto"
+                className="text-xs font-semibold text-[#B45309] underline underline-offset-4 hover:text-[#92400E]"
               >
-                เปิดเติมข้อมูลเพิ่ม
+                เติมเพิ่ม
               </button>
             </div>
           )}
 
           {wantsToAddMissing === 'yes' && (
             <>
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                <div className="flex items-start gap-2.5">
-                  <HelpCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#B45309]" />
-                  <div>
-                    <h3 className="font-play text-base font-bold text-[#162033]">
-                      เติมข้อมูลที่เว้นว่าง (พิมพ์หรือพูดเพิ่ม)
-                    </h3>
-                  </div>
-                </div>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-play text-sm sm:text-base font-bold text-[#162033]">
+                  เติมข้อมูลที่ว่าง
+                </h3>
                 <button
                   type="button"
                   onClick={() => {
                     stopMissingVoice();
                     setWantsToAddMissing('no');
                   }}
-                  className="self-start rounded-xl border border-[#FDE68A] bg-white px-3 py-1.5 text-xs font-medium text-[#78350F] hover:bg-[#FEF3C7] shrink-0"
+                  className="rounded-xl border border-[#FDE68A] bg-white px-3 py-1 text-xs font-medium text-[#78350F] hover:bg-[#FEF3C7]"
                 >
                   พับเก็บ
                 </button>
@@ -1056,39 +949,34 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                 </p>
               )}
 
-              <div className="mt-4 space-y-4">
+              <div className="mt-3 space-y-3">
                 {missingSituation && (
-                  <div className="rounded-2xl border border-[#FDE68A] bg-white p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="rounded-2xl border border-[#FDE68A] bg-white p-3.5">
+                    <div className="flex items-center justify-between gap-2">
                       <label className="text-xs font-semibold text-[#162033]">
-                        1. วันนี้เจอสถานการณ์หรือเหตุการณ์อะไรมาบ้าง?
+                        1. สถานการณ์
                       </label>
                       {speechSupported && (
                         <button
                           type="button"
                           onClick={() => toggleMissingVoice('situation')}
-                          className="inline-flex items-center gap-2 text-xs font-semibold"
+                          aria-label={listeningField === 'situation' ? 'หยุดพูด' : 'พูด'}
+                          className={`inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold text-white ${
+                            listeningField === 'situation'
+                              ? 'animate-pulse bg-[#DC2626]'
+                              : 'bg-gradient-to-br from-[#F97316] to-[#E11D48]'
+                          }`}
                         >
-                          <span
-                            className={`flex h-10 w-10 items-center justify-center rounded-full text-white shadow-xs transition-all ${
-                              listeningField === 'situation'
-                                ? 'animate-pulse bg-[#DC2626] ring-3 ring-[#FECACA]'
-                                : 'bg-gradient-to-br from-[#F97316] to-[#E11D48] ring-3 ring-[#FFEDD5] hover:scale-105'
-                            }`}
-                          >
-                            {listeningField === 'situation' ? (
-                              <Square className="h-3.5 w-3.5 fill-current" />
-                            ) : (
-                              <Mic className="h-4 w-4" />
-                            )}
-                          </span>
-                          <span className={listeningField === 'situation' ? 'text-[#DC2626]' : 'text-[#9A3412]'}>
-                            {listeningField === 'situation' ? 'กำลังฟัง... แตะหยุด' : 'กดพูดเพิ่ม'}
-                          </span>
+                          {listeningField === 'situation' ? (
+                            <Square className="h-3 w-3 fill-current" />
+                          ) : (
+                            <Mic className="h-3.5 w-3.5" />
+                          )}
+                          <span>{listeningField === 'situation' ? 'หยุด' : 'พูด'}</span>
                         </button>
                       )}
                     </div>
-                    <div className="mt-2 flex flex-wrap gap-2">
+                    <div className="mt-2 flex gap-2">
                       <input
                         type="text"
                         value={draftSituation}
@@ -1099,8 +987,8 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                             onChange({ ...reflection, situation: draftSituation.trim() });
                           }
                         }}
-                        placeholder="พิมพ์สถานการณ์ หรือกดปุ่มพูดบันทึกเพิ่ม..."
-                        className="min-w-[200px] flex-1 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-2 text-sm text-[#162033] focus:border-[#3B5BDB] focus:bg-white focus:outline-none"
+                        placeholder="พิมพ์สถานการณ์..."
+                        className="min-w-0 flex-1 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-1.5 text-xs text-[#162033] focus:border-[#3B5BDB] focus:bg-white focus:outline-none"
                       />
                       <button
                         type="button"
@@ -1109,51 +997,42 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                           stopMissingVoice();
                           onChange({ ...reflection, situation: draftSituation.trim() });
                         }}
-                        className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-[#3B5BDB] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#2F4AC2] disabled:opacity-45"
+                        className="inline-flex min-h-[34px] items-center gap-1 rounded-xl bg-[#3B5BDB] px-3 py-1 text-xs font-semibold text-white hover:bg-[#2F4AC2] disabled:opacity-45"
                       >
                         <Check className="h-3.5 w-3.5" />
-                        บันทึกข้อนี้
+                        บันทึก
                       </button>
                     </div>
                   </div>
                 )}
 
                 {missingThoughts && (
-                  <div className="rounded-2xl border border-[#FDE68A] bg-white p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="rounded-2xl border border-[#FDE68A] bg-white p-3.5">
+                    <div className="flex items-center justify-between gap-2">
                       <label className="text-xs font-semibold text-[#162033]">
-                        2. ตอนนั้นมีความคิดหรือเสียงในใจอะไรผุดขึ้นมาบ้าง?
+                        2. ความคิดที่ผุดขึ้น
                       </label>
                       {speechSupported && (
                         <button
                           type="button"
                           onClick={() => toggleMissingVoice('automatic_thoughts')}
-                          className="inline-flex items-center gap-2 text-xs font-semibold"
+                          aria-label={listeningField === 'automatic_thoughts' ? 'หยุดพูด' : 'พูด'}
+                          className={`inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold text-white ${
+                            listeningField === 'automatic_thoughts'
+                              ? 'animate-pulse bg-[#DC2626]'
+                              : 'bg-gradient-to-br from-[#F97316] to-[#E11D48]'
+                          }`}
                         >
-                          <span
-                            className={`flex h-10 w-10 items-center justify-center rounded-full text-white shadow-xs transition-all ${
-                              listeningField === 'automatic_thoughts'
-                                ? 'animate-pulse bg-[#DC2626] ring-3 ring-[#FECACA]'
-                                : 'bg-gradient-to-br from-[#F97316] to-[#E11D48] ring-3 ring-[#FFEDD5] hover:scale-105'
-                            }`}
-                          >
-                            {listeningField === 'automatic_thoughts' ? (
-                              <Square className="h-3.5 w-3.5 fill-current" />
-                            ) : (
-                              <Mic className="h-4 w-4" />
-                            )}
-                          </span>
-                          <span
-                            className={
-                              listeningField === 'automatic_thoughts' ? 'text-[#DC2626]' : 'text-[#9A3412]'
-                            }
-                          >
-                            {listeningField === 'automatic_thoughts' ? 'กำลังฟัง... แตะหยุด' : 'กดพูดเพิ่ม'}
-                          </span>
+                          {listeningField === 'automatic_thoughts' ? (
+                            <Square className="h-3 w-3 fill-current" />
+                          ) : (
+                            <Mic className="h-3.5 w-3.5" />
+                          )}
+                          <span>{listeningField === 'automatic_thoughts' ? 'หยุด' : 'พูด'}</span>
                         </button>
                       )}
                     </div>
-                    <div className="mt-2 flex flex-wrap gap-2">
+                    <div className="mt-2 flex gap-2">
                       <input
                         type="text"
                         value={draftThoughts}
@@ -1164,8 +1043,8 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                             onChange({ ...reflection, automatic_thoughts: draftThoughts.trim() });
                           }
                         }}
-                        placeholder="เช่น กลัวว่าจะทำพลาด, คิดว่าตัวเองไม่เก่งพอ..."
-                        className="min-w-[200px] flex-1 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-2 text-sm text-[#162033] focus:border-[#3B5BDB] focus:bg-white focus:outline-none"
+                        placeholder="พิมพ์ความคิด..."
+                        className="min-w-0 flex-1 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-1.5 text-xs text-[#162033] focus:border-[#3B5BDB] focus:bg-white focus:outline-none"
                       />
                       <button
                         type="button"
@@ -1174,30 +1053,27 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                           stopMissingVoice();
                           onChange({ ...reflection, automatic_thoughts: draftThoughts.trim() });
                         }}
-                        className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-[#4338CA] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#3730A3] disabled:opacity-45"
+                        className="inline-flex min-h-[34px] items-center gap-1 rounded-xl bg-[#4338CA] px-3 py-1 text-xs font-semibold text-white hover:bg-[#3730A3] disabled:opacity-45"
                       >
                         <Check className="h-3.5 w-3.5" />
-                        บันทึกข้อนี้
+                        บันทึก
                       </button>
                     </div>
                   </div>
                 )}
 
                 {missingThoughtBelief && (
-                  <div className="rounded-2xl border border-[#C7D4F4] bg-white p-4">
+                  <div className="rounded-2xl border border-[#C7D4F4] bg-white p-3.5">
                     <p className="text-xs font-semibold text-[#162033]">
-                      คุณเชื่อความคิดที่ผุดขึ้นนี้กี่เปอร์เซ็นต์ (เต็ม 100%)?
+                      เชื่อความคิดนี้กี่ %?
                     </p>
-                    <p className="mt-0.5 text-xs text-[#4A5873]">
-                      &ldquo;{reflection.automatic_thoughts}&rdquo;
-                    </p>
-                    <div className="mt-2.5 flex flex-wrap gap-2">
+                    <div className="mt-2 flex flex-wrap gap-1.5">
                       {[10, 30, 50, 70, 85, 100].map((pct) => (
                         <button
                           key={pct}
                           type="button"
                           onClick={() => onChange({ ...reflection, thought_belief_percent: pct })}
-                          className="min-h-[36px] rounded-xl border border-[#C7D4F4] bg-[#EEF4FF] px-3 py-1 text-xs font-semibold text-[#2B4ACB] hover:bg-[#3B5BDB] hover:text-white"
+                          className="min-h-[34px] rounded-xl border border-[#C7D4F4] bg-[#EEF4FF] px-3 py-1 text-xs font-semibold text-[#2B4ACB] hover:bg-[#3B5BDB] hover:text-white"
                         >
                           {pct}%
                         </button>
@@ -1207,37 +1083,28 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                 )}
 
                 {missingAnyEmotion && (
-                  <div className="rounded-2xl border border-[#FDE68A] bg-white p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="rounded-2xl border border-[#FDE68A] bg-white p-3.5">
+                    <div className="flex items-center justify-between gap-2">
                       <p className="text-xs font-semibold text-[#162033]">
-                        3. ตอนนั้นคุณรู้สึกอะไร และความรู้สึกนั้นให้กี่คะแนน (เต็ม 10)?
+                        3. อารมณ์ (/10)
                       </p>
                       {speechSupported && (
                         <button
                           type="button"
                           onClick={() => toggleMissingVoice('newEmotionLabel')}
-                          className="inline-flex items-center gap-2 text-xs font-semibold"
+                          aria-label={listeningField === 'newEmotionLabel' ? 'หยุดพูด' : 'พูด'}
+                          className={`inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold text-white ${
+                            listeningField === 'newEmotionLabel'
+                              ? 'animate-pulse bg-[#DC2626]'
+                              : 'bg-gradient-to-br from-[#F97316] to-[#E11D48]'
+                          }`}
                         >
-                          <span
-                            className={`flex h-10 w-10 items-center justify-center rounded-full text-white shadow-xs transition-all ${
-                              listeningField === 'newEmotionLabel'
-                                ? 'animate-pulse bg-[#DC2626] ring-3 ring-[#FECACA]'
-                                : 'bg-gradient-to-br from-[#F97316] to-[#E11D48] ring-3 ring-[#FFEDD5] hover:scale-105'
-                            }`}
-                          >
-                            {listeningField === 'newEmotionLabel' ? (
-                              <Square className="h-3.5 w-3.5 fill-current" />
-                            ) : (
-                              <Mic className="h-4 w-4" />
-                            )}
-                          </span>
-                          <span
-                            className={
-                              listeningField === 'newEmotionLabel' ? 'text-[#DC2626]' : 'text-[#9A3412]'
-                            }
-                          >
-                            {listeningField === 'newEmotionLabel' ? 'กำลังฟัง... แตะหยุด' : 'กดพูดชื่ออารมณ์'}
-                          </span>
+                          {listeningField === 'newEmotionLabel' ? (
+                            <Square className="h-3 w-3 fill-current" />
+                          ) : (
+                            <Mic className="h-3.5 w-3.5" />
+                          )}
+                          <span>{listeningField === 'newEmotionLabel' ? 'หยุด' : 'พูด'}</span>
                         </button>
                       )}
                     </div>
@@ -1247,34 +1114,32 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                           key={label}
                           type="button"
                           onClick={() => handleAddEmotion(label, newEmotionScore10)}
-                          className="rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-1 text-xs font-medium text-[#334155] hover:border-[#D97706] hover:bg-[#FFFBEB]"
+                          className="rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-2.5 py-1 text-xs font-medium text-[#334155] hover:border-[#D97706] hover:bg-[#FFFBEB]"
                         >
-                          + {label} ({newEmotionScore10}/10)
+                          + {label}
                         </button>
                       ))}
                     </div>
-                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
                       <input
                         type="text"
                         value={newEmotionLabel}
                         onChange={(e) => setNewEmotionLabel(e.target.value)}
-                        placeholder="หรือพิมพ์ / พูดความรู้สึกเอง..."
-                        className="min-w-[160px] flex-1 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-1.5 text-xs text-[#162033]"
+                        placeholder="อารมณ์อื่นๆ..."
+                        className="min-w-[140px] flex-1 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-1.5 text-xs text-[#162033]"
                       />
-                      <label className="flex items-center gap-1.5 text-xs text-[#4A5873]">
-                        <span>คะแนน:</span>
-                        <select
-                          value={newEmotionScore10}
-                          onChange={(e) => setNewEmotionScore10(Number(e.target.value))}
-                          className="rounded-lg border border-[#DCE4F2] bg-white px-2 py-1 text-xs font-semibold text-[#162033]"
-                        >
-                          {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
-                            <option key={n} value={n}>
-                              {n}/10
-                            </option>
-                          ))}
-                        </select>
-                      </label>
+                      <select
+                        value={newEmotionScore10}
+                        onChange={(e) => setNewEmotionScore10(Number(e.target.value))}
+                        aria-label="คะแนนความรู้สึกเต็ม 10"
+                        className="rounded-lg border border-[#DCE4F2] bg-white px-2 py-1.5 text-xs font-semibold text-[#162033]"
+                      >
+                        {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
+                          <option key={n} value={n}>
+                            {n}/10
+                          </option>
+                        ))}
+                      </select>
                       <button
                         type="button"
                         disabled={!newEmotionLabel.trim()}
@@ -1282,9 +1147,9 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                           stopMissingVoice();
                           handleAddEmotion(newEmotionLabel, newEmotionScore10);
                         }}
-                        className="rounded-xl bg-[#D97706] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#B45309] disabled:opacity-45"
+                        className="rounded-xl bg-[#D97706] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#B45309] disabled:opacity-45"
                       >
-                        เพิ่มความรู้สึก
+                        เพิ่ม
                       </button>
                     </div>
                   </div>
@@ -1293,18 +1158,18 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                 {unratedEmotions.map(({ em, idx }) => (
                   <div
                     key={`${em.label}-${idx}`}
-                    className="rounded-2xl border border-[#FDE68A] bg-white p-4"
+                    className="rounded-2xl border border-[#FDE68A] bg-white p-3.5"
                   >
                     <p className="text-xs font-semibold text-[#162033]">
-                      ความรู้สึก &ldquo;{em.label}&rdquo; ตอนนี้ให้กี่คะแนน (เต็ม 10)?
+                      ระดับ &ldquo;{em.label}&rdquo; (/10)
                     </p>
-                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                    <div className="mt-2 flex flex-wrap gap-1.5">
                       {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((score) => (
                         <button
                           key={score}
                           type="button"
                           onClick={() => handleEmotionScore10(idx, score)}
-                          className="min-h-[34px] min-w-[36px] rounded-lg border border-[#FDE68A] bg-[#FFFBEB] px-2 text-xs font-semibold text-[#92400E] hover:bg-[#D97706] hover:text-white"
+                          className="min-h-[32px] min-w-[32px] rounded-lg border border-[#FDE68A] bg-[#FFFBEB] px-2 text-xs font-semibold text-[#92400E] hover:bg-[#D97706] hover:text-white"
                         >
                           {score}
                         </button>
@@ -1314,37 +1179,28 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                 ))}
 
                 {missingPhysical && (
-                  <div className="rounded-2xl border border-[#CBE7DF] bg-white p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="rounded-2xl border border-[#CBE7DF] bg-white p-3.5">
+                    <div className="flex items-center justify-between gap-2">
                       <p className="text-xs font-semibold text-[#162033]">
-                        4. ตอนนั้นร่างกายมีอาการอะไรบ้างไหม (เช่น ใจเต้นเร็ว ตึงบ่า แน่นหน้าอก)?
+                        4. อาการทางกาย
                       </p>
                       {speechSupported && (
                         <button
                           type="button"
                           onClick={() => toggleMissingVoice('physical_sensations')}
-                          className="inline-flex items-center gap-2 text-xs font-semibold"
+                          aria-label={listeningField === 'physical_sensations' ? 'หยุดพูด' : 'พูด'}
+                          className={`inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold text-white ${
+                            listeningField === 'physical_sensations'
+                              ? 'animate-pulse bg-[#DC2626]'
+                              : 'bg-gradient-to-br from-[#F97316] to-[#E11D48]'
+                          }`}
                         >
-                          <span
-                            className={`flex h-10 w-10 items-center justify-center rounded-full text-white shadow-xs transition-all ${
-                              listeningField === 'physical_sensations'
-                                ? 'animate-pulse bg-[#DC2626] ring-3 ring-[#FECACA]'
-                                : 'bg-gradient-to-br from-[#F97316] to-[#E11D48] ring-3 ring-[#FFEDD5] hover:scale-105'
-                            }`}
-                          >
-                            {listeningField === 'physical_sensations' ? (
-                              <Square className="h-3.5 w-3.5 fill-current" />
-                            ) : (
-                              <Mic className="h-4 w-4" />
-                            )}
-                          </span>
-                          <span
-                            className={
-                              listeningField === 'physical_sensations' ? 'text-[#DC2626]' : 'text-[#9A3412]'
-                            }
-                          >
-                            {listeningField === 'physical_sensations' ? 'กำลังฟัง... แตะหยุด' : 'กดพูดเพิ่ม'}
-                          </span>
+                          {listeningField === 'physical_sensations' ? (
+                            <Square className="h-3 w-3 fill-current" />
+                          ) : (
+                            <Mic className="h-3.5 w-3.5" />
+                          )}
+                          <span>{listeningField === 'physical_sensations' ? 'หยุด' : 'พูด'}</span>
                         </button>
                       )}
                     </div>
@@ -1362,8 +1218,8 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                             });
                           }
                         }}
-                        placeholder="พิมพ์อาการทางกาย หรือกดปุ่มพูดบันทึกเพิ่ม..."
-                        className="min-w-[200px] flex-1 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-2 text-xs text-[#162033]"
+                        placeholder="พิมพ์อาการ..."
+                        className="min-w-[160px] flex-1 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-1.5 text-xs text-[#162033]"
                       />
                       <button
                         type="button"
@@ -1375,10 +1231,10 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                             physical_sensations: draftPhysical.trim(),
                           });
                         }}
-                        className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-[#0F766E] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#0D625B] disabled:opacity-45"
+                        className="inline-flex min-h-[34px] items-center gap-1 rounded-xl bg-[#0F766E] px-3 py-1 text-xs font-semibold text-white hover:bg-[#0D625B] disabled:opacity-45"
                       >
                         <Check className="h-3.5 w-3.5" />
-                        บันทึกข้อนี้
+                        บันทึก
                       </button>
                       <button
                         type="button"
@@ -1389,50 +1245,41 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                             physical_sensations: 'ไม่มีอาการทางกายชัดเจน',
                           });
                         }}
-                        className="rounded-xl border border-[#CBE7DF] bg-[#F2FBF8] px-3 py-1.5 text-xs font-medium text-[#0F766E] hover:bg-[#D1FAE5]"
+                        className="rounded-xl border border-[#CBE7DF] bg-[#F2FBF8] px-3 py-1 text-xs font-medium text-[#0F766E] hover:bg-[#D1FAE5]"
                       >
-                        ไม่มีอาการทางกายชัดเจน
+                        ไม่มีอาการ
                       </button>
                     </div>
                   </div>
                 )}
 
                 {missingBehavior && (
-                  <div className="rounded-2xl border border-[#DDD6FE] bg-white p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="rounded-2xl border border-[#DDD6FE] bg-white p-3.5">
+                    <div className="flex items-center justify-between gap-2">
                       <p className="text-xs font-semibold text-[#162033]">
-                        5. ตอนนั้นคุณทำอะไรลงไป หรือจัดการความคิดและอารมณ์นั้นยังไงบ้าง?
+                        5. การกระทำ
                       </p>
                       {speechSupported && (
                         <button
                           type="button"
                           onClick={() => toggleMissingVoice('behaviors_or_urges')}
-                          className="inline-flex items-center gap-2 text-xs font-semibold"
+                          aria-label={listeningField === 'behaviors_or_urges' ? 'หยุดพูด' : 'พูด'}
+                          className={`inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold text-white ${
+                            listeningField === 'behaviors_or_urges'
+                              ? 'animate-pulse bg-[#DC2626]'
+                              : 'bg-gradient-to-br from-[#F97316] to-[#E11D48]'
+                          }`}
                         >
-                          <span
-                            className={`flex h-10 w-10 items-center justify-center rounded-full text-white shadow-xs transition-all ${
-                              listeningField === 'behaviors_or_urges'
-                                ? 'animate-pulse bg-[#DC2626] ring-3 ring-[#FECACA]'
-                                : 'bg-gradient-to-br from-[#F97316] to-[#E11D48] ring-3 ring-[#FFEDD5] hover:scale-105'
-                            }`}
-                          >
-                            {listeningField === 'behaviors_or_urges' ? (
-                              <Square className="h-3.5 w-3.5 fill-current" />
-                            ) : (
-                              <Mic className="h-4 w-4" />
-                            )}
-                          </span>
-                          <span
-                            className={
-                              listeningField === 'behaviors_or_urges' ? 'text-[#DC2626]' : 'text-[#9A3412]'
-                            }
-                          >
-                            {listeningField === 'behaviors_or_urges' ? 'กำลังฟัง... แตะหยุด' : 'กดพูดเพิ่ม'}
-                          </span>
+                          {listeningField === 'behaviors_or_urges' ? (
+                            <Square className="h-3 w-3 fill-current" />
+                          ) : (
+                            <Mic className="h-3.5 w-3.5" />
+                          )}
+                          <span>{listeningField === 'behaviors_or_urges' ? 'หยุด' : 'พูด'}</span>
                         </button>
                       )}
                     </div>
-                    <div className="mt-2 flex flex-wrap gap-2">
+                    <div className="mt-2 flex gap-2">
                       <input
                         type="text"
                         value={draftBehaviors}
@@ -1446,8 +1293,8 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                             });
                           }
                         }}
-                        placeholder="เช่น นั่งเงียบๆ, โทรหาเพื่อน, เลี่ยงการคุย..."
-                        className="min-w-[200px] flex-1 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-2 text-xs text-[#162033]"
+                        placeholder="พิมพ์การกระทำหรือวิธีจัดการ..."
+                        className="min-w-0 flex-1 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-1.5 text-xs text-[#162033]"
                       />
                       <button
                         type="button"
@@ -1459,10 +1306,10 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                             behaviors_or_urges: draftBehaviors.trim(),
                           });
                         }}
-                        className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-[#6D28D9] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#5B21B6] disabled:opacity-45"
+                        className="inline-flex min-h-[34px] items-center gap-1 rounded-xl bg-[#6D28D9] px-3 py-1 text-xs font-semibold text-white hover:bg-[#5B21B6] disabled:opacity-45"
                       >
                         <Check className="h-3.5 w-3.5" />
-                        บันทึกข้อนี้
+                        บันทึก
                       </button>
                     </div>
                   </div>

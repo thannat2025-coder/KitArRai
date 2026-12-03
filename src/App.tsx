@@ -29,6 +29,7 @@ import {
 } from './lib/cryptoStorage';
 import { deidentifyThaiText, rehydrateCbtResult } from './lib/deidentify';
 import { detectLocalCognitiveBiases, COGNITIVE_BIAS_PRESETS } from './lib/cognitiveBiases';
+import { reflectWithDeviceGemini } from './lib/deviceGemini';
 import { evaluateLlmOutputSafety, runSafetyGateWithTimeout } from './lib/safetyGate';
 import { OnboardingConsent } from './components/OnboardingConsent';
 import { VoiceTextInput, type DirectThoughtRecordDraft } from './components/VoiceTextInput';
@@ -260,7 +261,7 @@ export default function App() {
     setPipelineStep('result');
   };
 
-  // Direct submission: Auto Safety Gate + Auto On-Device De-id -> Cloud CBT (no verify stop)
+  // Direct submission: Auto Safety Gate + Auto On-Device De-id -> Device Gemini first, then Cloud Gemini fallback
   const handleAutoReflectSubmit = async (overrideText?: string) => {
     setApiError(null);
     const effectiveRaw = typeof overrideText === 'string' ? overrideText : rawText;
@@ -281,7 +282,46 @@ export default function App() {
     const mode: 'standard' | 'limited' =
       latestSafety.level >= 2 || consent?.lowStimulationMode ? 'limited' : 'standard';
 
+    const applyReflectionResult = (reflection: CbtReflectionResult) => {
+      const outCheck = evaluateLlmOutputSafety(reflection);
+      if (outCheck.level >= 2) {
+        setOutputSafetyAlert(outCheck);
+        reflection.empathic_reflection =
+          'ขอบคุณที่แบ่งปันเรื่องราวที่หนักใจนี้ออกมา ความรู้สึกของคุณมีความหมาย และคุณไม่จำเป็นต้องเร่งรีบแก้ไขทุกอย่างในทันที';
+        reflection.limitedMode = true;
+      } else {
+        setOutputSafetyAlert(null);
+      }
+
+      const nextStats = recordLocalPrivacyEvent({ safetyLevel: latestSafety.level });
+      setStats(nextStats);
+
+      setEditedCbtResult(reflection);
+      setSafePlaceSkipped(false);
+      setResonanceScore(null);
+      setUserEditedCbt(false);
+      setSavedNotice(false);
+      setPipelineStep('result');
+    };
+
     try {
+      // 1. Prefer Gemini built directly into the user's signed-in device when available
+      const deviceReflection = await reflectWithDeviceGemini(
+        effectiveDeid.anonymizedText,
+        mode
+      );
+      if (deviceReflection) {
+        applyReflectionResult(deviceReflection);
+        return;
+      }
+
+      // 2. If Cloud processing is disabled and device Gemini isn't available, use local template
+      if (!consent?.consentCloudAnonymizedCbt) {
+        handleUseLocalOnlyTemplate(effectiveRaw);
+        return;
+      }
+
+      // 3. Fallback to secure server-side Gemini
       const resp = await fetch('/api/cbt/reflect', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -322,25 +362,7 @@ export default function App() {
         setQuota((prev) => (prev ? { ...prev, ...data.quota } : prev));
       }
 
-      const outCheck = evaluateLlmOutputSafety(reflection);
-      if (outCheck.level >= 2) {
-        setOutputSafetyAlert(outCheck);
-        reflection.empathic_reflection =
-          'ขอบคุณที่แบ่งปันเรื่องราวที่หนักใจนี้ออกมา ความรู้สึกของคุณมีความหมาย และคุณไม่จำเป็นต้องเร่งรีบแก้ไขทุกอย่างในทันที';
-        reflection.limitedMode = true;
-      } else {
-        setOutputSafetyAlert(null);
-      }
-
-      const nextStats = recordLocalPrivacyEvent({ safetyLevel: latestSafety.level });
-      setStats(nextStats);
-
-      setEditedCbtResult(reflection);
-      setSafePlaceSkipped(false);
-      setResonanceScore(null);
-      setUserEditedCbt(false);
-      setSavedNotice(false);
-      setPipelineStep('result');
+      applyReflectionResult(reflection);
     } catch {
       setApiError(
         'ไม่สามารถเชื่อมต่ออินเทอร์เน็ตหรือเซิร์ฟเวอร์ได้ คุณยังกดจัดโครงสร้างบนเครื่องเองแบบออฟไลน์ได้'
@@ -681,6 +703,12 @@ export default function App() {
                       onToggleRehydrate={setRehydrateEnabled}
                       safetyLevel={effectiveSafetyLevel}
                       lowStimulationMode={consent.lowStimulationMode}
+                      belowDiagramExtra={
+                        <SafePlaceSection
+                          controller={safePlaceController}
+                          skipped={safePlaceSkipped}
+                        />
+                      }
                       rightSidebarExtra={
                         <SafePlaceGachaSidebarCard
                           controller={safePlaceController}
@@ -689,11 +717,6 @@ export default function App() {
                           onRestore={() => setSafePlaceSkipped(false)}
                         />
                       }
-                    />
-
-                    <SafePlaceSection
-                      controller={safePlaceController}
-                      skipped={safePlaceSkipped}
                     />
 
                     <SafePlaceLargeModal controller={safePlaceController} />

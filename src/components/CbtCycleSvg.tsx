@@ -58,6 +58,7 @@ interface CbtCycleSvgProps {
   onToggleRehydrate: (val: boolean) => void;
   safetyLevel: 0 | 1 | 2 | 3;
   lowStimulationMode: boolean;
+  belowDiagramExtra?: React.ReactNode;
   rightSidebarExtra?: React.ReactNode;
 }
 
@@ -127,6 +128,7 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
   onToggleRehydrate,
   safetyLevel,
   lowStimulationMode,
+  belowDiagramExtra,
   rightSidebarExtra,
 }) => {
   const [selectedNode, setSelectedNode] = useState<CycleNodeKey>('automatic_thoughts');
@@ -396,9 +398,10 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
         lowStimulationMode={lowStimulationMode}
       />
 
-      {/* 2. Top Priority Section directly under Story Theme: CBT Connection Diagram + Safe Place Gacha */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
-        <div className="rounded-3xl border border-[#DCE4F2] bg-white p-5 sm:p-6 shadow-sm lg:col-span-7">
+      {/* 2. Top Priority Section directly under Story Theme: Left (Diagram + Breathing/Body) & Right (Editor + Safe Place Gacha) */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-stretch">
+        <div className="flex flex-col gap-6 lg:col-span-7">
+          <div className="rounded-3xl border border-[#DCE4F2] bg-white p-5 sm:p-6 shadow-sm">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-play text-base font-bold text-[#162033]">
               แผนภาพเชื่อมโยงความคิด อคติทางความคิด อารมณ์ ร่างกาย และการกระทำ
@@ -669,12 +672,13 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
               </p>
             )}
           </div>
+          </div>
+
+          {belowDiagramExtra}
         </div>
 
-        {/* Right Column: Safe Place Gacha at Top Next to Diagram + User Agency Direct Editor Panel */}
-        <div className="space-y-6 lg:col-span-5">
-          {rightSidebarExtra}
-
+        {/* Right Column: User Agency Direct Editor Panel at Top + Safe Place Gacha below it */}
+        <div className="flex flex-col gap-6 lg:col-span-5">
           <div className="rounded-3xl border border-[#DCE4F2] bg-white p-5 sm:p-6 shadow-sm">
             <div className="flex items-center gap-2">
               <Edit3 className="h-4 w-4 text-[#3B5BDB]" />
@@ -899,8 +903,10 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                 )}
               </div>
             )}
+            </div>
           </div>
-          </div>
+
+          {rightSidebarExtra}
         </div>
       </div>
 

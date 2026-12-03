@@ -463,7 +463,7 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
     if (combined.length < 5) return;
     onTextChange(combined);
     onInputMethodChange('text');
-    if (useLocalOnly || !canUseCloud) {
+    if (useLocalOnly) {
       onUseLocalOnlyTemplate(combined);
     } else {
       onAutoReflectSubmit(combined);
@@ -1054,21 +1054,12 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
               จัดโครงสร้างบนเครื่องเอง
             </button>
 
-            {canUseCloud ? (
-              <ThoughtBubbleCircleButton
-                disabled={text.trim().length < 5 || isAnalyzing}
-                isAnalyzing={isAnalyzing}
-                label="เรียบเรียงความคิดทันที"
-                onClick={() => onAutoReflectSubmit()}
-              />
-            ) : (
-              <ThoughtBubbleCircleButton
-                disabled={text.trim().length < 5 || isAnalyzing}
-                isAnalyzing={isAnalyzing}
-                label="เรียบเรียงความคิดบนเครื่องทันที"
-                onClick={() => onUseLocalOnlyTemplate()}
-              />
-            )}
+            <ThoughtBubbleCircleButton
+              disabled={text.trim().length < 5 || isAnalyzing}
+              isAnalyzing={isAnalyzing}
+              label={canUseCloud ? 'เรียบเรียงความคิดทันที' : 'เรียบเรียงความคิดบนเครื่องทันที'}
+              onClick={() => onAutoReflectSubmit()}
+            />
           </div>
         </div>
         </div>

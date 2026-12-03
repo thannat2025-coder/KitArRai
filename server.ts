@@ -283,11 +283,19 @@ async function generateCbtWithRetry(
       } catch (err) {
         lastError = err;
         const msg = err instanceof Error ? err.message : String(err);
-        if (!isTransientUpstreamError(err)) {
+        if (
+          msg === 'MISSING_API_KEY' ||
+          msg.includes('API_KEY_INVALID') ||
+          msg.includes('403')
+        ) {
           throw err;
         }
-        // Immediately advance to the fallback model on timeout or degraded output
-        if (msg.includes('TIMEOUT') || msg.includes('DEGRADED')) {
+        // Immediately advance to the fallback model on timeout, degraded output, or non-transient model mismatch
+        if (
+          !isTransientUpstreamError(err) ||
+          msg.includes('TIMEOUT') ||
+          msg.includes('DEGRADED')
+        ) {
           break;
         }
         await sleep(400 * (attempt + 1));
@@ -366,7 +374,12 @@ async function startServer() {
         mode === 'limited' ? CBT_SYSTEM_INSTRUCTION_LIMITED : CBT_SYSTEM_INSTRUCTION_STANDARD;
 
       const rawText = await generateCbtWithRetry(ai, anonymizedText, systemInstruction);
-      const parsed = JSON.parse(rawText);
+      const cleanedJson = rawText
+        .trim()
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/\s*```$/i, '')
+        .trim();
+      const parsed = JSON.parse(cleanedJson);
       const allowedNeeds = new Set(['grounding', 'warmth_rest', 'release_calm', 'hope_space']);
       if (!allowedNeeds.has(parsed.broad_emotional_need)) {
         parsed.broad_emotional_need = 'grounding';

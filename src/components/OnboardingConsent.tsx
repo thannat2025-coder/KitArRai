@@ -150,7 +150,7 @@ export const OnboardingConsent: React.FC<OnboardingConsentProps> = ({
               </h2>
               <p className="mt-1 text-xs leading-relaxed text-[#4A5873]">
                 เชื่อมต่อบัญชี Gmail ของคุณผ่าน Google OAuth เพื่อยืนยันตัวตนผู้ใช้งานและเปิดสิทธิ์ส่งสรุป <strong>Thought Record Diary</strong> เข้า Gmail ของคุณหรือผู้ช่วยเหลือได้โดยตรง
-                โดยระบบช่วยจัดระบบความคิด (Gemini AI) ทำงานผ่านช่องทางเซิร์ฟเวอร์ที่ปลอดภัยอัตโนมัติ (Zero Data Retention หลังปิดบังตัวตน) ไม่ต้องกรอก API Key ด้วยตนเอง
+                โดยระบบช่วยจัดระบบความคิดจะใช้ <strong>Gemini บนอุปกรณ์ของคุณก่อน</strong> (เมื่อเบราว์เซอร์/อุปกรณ์รองรับ) และสำรองผ่านช่องทางเซิร์ฟเวอร์ที่ปลอดภัยอัตโนมัติ (Zero Data Retention หลังปิดบังตัวตน) โดยไม่ต้องกรอก API Key
               </p>
             </div>
           </div>

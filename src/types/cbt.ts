@@ -88,11 +88,51 @@ export type StorySceneKey =
   | 'city_commute'
   | 'dawn_horizon';
 
+export type VisualTimeOfDay = 'morning' | 'afternoon' | 'twilight' | 'night' | 'overcast';
+
+export type VisualAtmosphereEffect =
+  | 'sunbeams'
+  | 'rain'
+  | 'stars'
+  | 'fireflies'
+  | 'mist'
+  | 'leaves'
+  | 'bokeh'
+  | 'calm';
+
+export type VisualSettingElement =
+  | 'window_frame'
+  | 'desk_lamp'
+  | 'warm_mug'
+  | 'books_stack'
+  | 'potted_plant'
+  | 'rain_clouds'
+  | 'distant_hills'
+  | 'lanterns'
+  | 'curtains'
+  | 'calm_water'
+  | 'crescent_moon'
+  | 'notebook'
+  | 'vinyl_player'
+  | 'tea_steam';
+
+export interface StoryVisualBlueprint {
+  time_of_day: VisualTimeOfDay;
+  sky_top_hex: string;
+  sky_bottom_hex: string;
+  glow_hex: string;
+  horizon_hex: string;
+  atmosphere_effect: VisualAtmosphereEffect;
+  setting_elements: VisualSettingElement[];
+  focal_summary_th: string;
+}
+
 export interface StoryThemeVisual {
   scene_key: StorySceneKey;
   title_th: string;
   mood_caption_th: string;
   accent_color: string;
+  visual_blueprint?: StoryVisualBlueprint;
 }
 
 export interface CbtEmotion {
@@ -119,6 +159,7 @@ export interface CbtReflectionResult {
   broad_emotional_need: BroadEmotionalNeed;
   gentle_next_step: string;
   story_theme?: StoryThemeVisual;
+  ai_source?: 'device_gemini' | 'free_cloud_gemini' | 'local_template';
   limitedMode?: boolean;
 }
 

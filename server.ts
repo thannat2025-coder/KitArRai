@@ -17,11 +17,13 @@ const REGION_NOTICE =
 
 const DAILY_LLM_LIMIT = 20;
 const DAILY_STT_LIMIT = 5;
+const DAILY_VISUAL_LIMIT = 30;
 
 interface DailyQuotaBucket {
   dateKey: string;
   llmCount: number;
   sttCount: number;
+  visualCount: number;
 }
 
 const quotaStore = new Map<string, DailyQuotaBucket>();
@@ -40,7 +42,7 @@ function getBucket(clientKey: string): DailyQuotaBucket {
   const today = getDateKey();
   const existing = quotaStore.get(clientKey);
   if (!existing || existing.dateKey !== today) {
-    const fresh: DailyQuotaBucket = { dateKey: today, llmCount: 0, sttCount: 0 };
+    const fresh: DailyQuotaBucket = { dateKey: today, llmCount: 0, sttCount: 0, visualCount: 0 };
     quotaStore.set(clientKey, fresh);
     return fresh;
   }
@@ -66,6 +68,20 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function extractJsonObjectString(raw: string): string {
+  const trimmed = raw
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  const firstBrace = trimmed.indexOf('{');
+  const lastBrace = trimmed.lastIndexOf('}');
+  if (firstBrace >= 0 && lastBrace > firstBrace) {
+    return trimmed.slice(firstBrace, lastBrace + 1);
+  }
+  return trimmed;
+}
+
 function isTransientUpstreamError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err);
   return (
@@ -79,21 +95,34 @@ function isTransientUpstreamError(err: unknown): boolean {
 
 function formatFriendlyThaiApiError(err: unknown): { status: number; message: string } {
   const raw = err instanceof Error ? err.message : String(err);
-  if (raw === 'MISSING_API_KEY' || raw.includes('API_KEY_INVALID') || raw.includes('403')) {
+  if (
+    raw === 'MISSING_API_KEY' ||
+    raw.includes('API_KEY_INVALID') ||
+    raw.includes('PERMISSION_DENIED') ||
+    raw.includes('403')
+  ) {
     return {
       status: 500,
-      message: 'ยังไม่ได้ตั้งค่า GEMINI_API_KEY หรือคีย์ไม่ถูกต้อง กรุณาตรวจสอบใน Settings > Secrets หรือเลือกจัดโครงสร้างบนเครื่องแทน',
+      message:
+        'ยังไม่ได้ตั้งค่า GEMINI_API_KEY หรือคีย์ไม่ถูกต้อง กรุณาตรวจสอบใน Settings > Secrets หรือเลือกจัดโครงสร้างบนเครื่องแทน',
+    };
+  }
+  if (raw.includes('NOT_FOUND') || raw.includes('404')) {
+    return {
+      status: 502,
+      message: 'ไม่พบรุ่นโมเดล Gemini ที่ระบุในขณะนี้ กรุณาลองใหม่อีกครั้งหรือใช้โหมดจัดโครงสร้างบนเครื่อง',
     };
   }
   if (isTransientUpstreamError(err)) {
     return {
       status: 503,
-      message: 'ระบบ AI ภายนอกมีผู้ใช้งานหนาแน่นชั่วคราว กรุณาลองใหม่อีกครั้งในอีกสักครู่ หรือกด "จัดโครงสร้างบนเครื่องเอง" ได้ทันที',
+      message:
+        'ระบบ Gemini ฟรีมีผู้ใช้งานหนาแน่นชั่วคราว กรุณาลองใหม่อีกครั้งในอีกสักครู่ หรือกด "จัดโครงสร้างบนเครื่องเอง" ได้ทันที',
     };
   }
   return {
     status: 500,
-    message: 'ไม่สามารถเชื่อมต่อระบบสรุปความคิดได้ชั่วคราว คุณยังสามารถกดจัดโครงสร้างบนเครื่องเองได้ทันที',
+    message: 'ไม่สามารถเชื่อมต่อระบบ Gemini ฟรีได้ชั่วคราว คุณยังสามารถกดจัดโครงสร้างบนเครื่องเองได้ทันที',
   };
 }
 
@@ -120,7 +149,7 @@ const CBT_SYSTEM_INSTRUCTION_STANDARD = `คุณคือ "กระจกส�
    - emotions: สกัดเฉพาะอารมณ์ที่ผู้ใช้กล่าวถึงจริงเท่านั้น หากผู้ใช้ไม่ได้ระบุอารมณ์เลยให้คืน [] (อาเรย์ว่าง) และในแต่ละอารมณ์ intensity_10 ให้ใส่ตัวเลข 0–10 **เฉพาะเมื่อผู้ใช้ระบุคะแนนเต็ม 10 มาจริง** หากไม่ได้ระบุคะแนนให้คืน -1 ห้ามเดาคะแนนเอง!
    - physical_sensations: เฉพาะอาการทางกายที่ผู้ใช้กล่าวถึงจริง หากไม่ได้กล่าวถึงเลยให้คืน "" (สตริงว่าง)
    - behaviors_or_urges: เฉพาะพฤติกรรมหรือวิธีจัดการความคิดและอารมณ์ที่ผู้ใช้กล่าวถึงจริง หากไม่ได้กล่าวถึงเลยให้คืน "" (สตริงว่าง)
-6. ในช่อง story_theme ให้เลือกธีมภาพบรรยากาศที่สะท้อนบริบทเรื่องราวที่เล่ามา (เช่น โต๊ะทำงาน, ห้องเรียน/หนังสือ, หน้าต่างวันฝนตก, คาเฟ่/ความสัมพันธ์, ค่ำคืนแห่งความคิด, บ้านเงียบสงบ, การเดินทางในเมือง, ขอบฟ้ายามเช้า) โดยต้องไม่มีบุคคล ไม่มีภาพรุนแรง และคงความปลอดภัยทางใจ
+6. ในช่อง story_theme ให้เลือกธีมภาพบรรยากาศและออกแบบ visual_blueprint ตามบริบทเรื่องราวที่เล่ามา (ไม่มีบุคคล ไม่มีภาพรุนแรง ไม่มีของมีคม/อันตราย ใช้โทนสีสงบสบายตา) โดยระบุ time_of_day, โค้ดสี HEX ที่กลมกลืน (sky_top_hex, sky_bottom_hex, glow_hex, horizon_hex), atmosphere_effect, setting_elements 3-5 อย่าง และ focal_summary_th
 7. ในช่อง broad_emotional_need ให้เลือกเพียงหนึ่งใน 4 ค่าเท่านั้น: "grounding" | "warmth_rest" | "release_calm" | "hope_space"
 8. ใน gentle_next_step ให้เสนอมุมมองหรือก้าวเล็กๆ ที่อ่อนโยน 1–2 ประโยค (Anti-Toxic Positivity)
 9. ในช่อง cognitive_biases ให้สกัดอคติทางความคิดที่สังเกตได้จริงจากคำพูดในข้อความ (0–3 ข้อ หากไม่ปรากฏชัดเจนให้คืน []) โดยไม่ตัดสินว่าผิด`;
@@ -132,6 +161,85 @@ const CBT_SYSTEM_INSTRUCTION_LIMITED = `${CBT_SYSTEM_INSTRUCTION_STANDARD}
 - เน้นการรับฟังอย่างสงบ สั้น กระชับ ยอมรับความรู้สึกปัจจุบัน และชวนดูแลความปลอดภัยเฉพาะหน้าหรือพักผ่อนเบาๆ เท่านั้น
 - ในโหมดนี้ให้คืน cognitive_biases เป็นอาเรย์ว่าง [] หรืออย่างมาก 1 ข้อที่อ่อนโยนมากที่สุด
 - ช่อง gentle_next_step ให้เน้นการอยู่ใกล้คนที่ไว้ใจ การพักกาย หรือติดต่อผู้เชี่ยวชาญ/สายด่วน 1323 อย่างอ่อนโยน`;
+
+const VISUAL_BLUEPRINT_SCHEMA = {
+  type: Type.OBJECT,
+  description: 'โครงสร้างองค์ประกอบภาพบรรยากาศที่ปลอดภัยและสอดคล้องกับเรื่องราว ไม่มีบุคคล',
+  properties: {
+    time_of_day: {
+      type: Type.STRING,
+      description: 'เลือกหนึ่งค่า: morning | afternoon | twilight | night | overcast',
+    },
+    sky_top_hex: {
+      type: Type.STRING,
+      description: 'โค้ดสี HEX ด้านบนของท้องฟ้า/ฉากหลัง โทนนุ่มนวล เช่น #1E293B หรือ #BFDBFE',
+    },
+    sky_bottom_hex: {
+      type: Type.STRING,
+      description: 'โค้ดสี HEX ด้านล่างของท้องฟ้า/ฉากหลัง โทนนุ่มนวล เช่น #FDE68A หรือ #E0E7FF',
+    },
+    glow_hex: {
+      type: Type.STRING,
+      description: 'โค้ดสี HEX ของแสงเรือง/แสงโคมไฟ/แสงอาทิตย์ เช่น #FDBA74 หรือ #FDE047',
+    },
+    horizon_hex: {
+      type: Type.STRING,
+      description: 'โค้ดสี HEX ของพื้น/เนินเขา/ขอบโต๊ะ เช่น #334155 หรือ #475569',
+    },
+    atmosphere_effect: {
+      type: Type.STRING,
+      description: 'เลือกหนึ่งค่า: sunbeams | rain | stars | fireflies | mist | leaves | bokeh | calm',
+    },
+    setting_elements: {
+      type: Type.ARRAY,
+      description:
+        'เลือก 3-5 องค์ประกอบจาก: window_frame, desk_lamp, warm_mug, books_stack, potted_plant, rain_clouds, distant_hills, lanterns, curtains, calm_water, crescent_moon, notebook, vinyl_player, tea_steam',
+      items: {
+        type: Type.STRING,
+      },
+    },
+    focal_summary_th: {
+      type: Type.STRING,
+      description: 'คำอธิบายภาพสั้นๆ 1 ประโยคที่สะท้อนฉากปลอดภัยตามเรื่องที่เล่า',
+    },
+  },
+  required: [
+    'time_of_day',
+    'sky_top_hex',
+    'sky_bottom_hex',
+    'glow_hex',
+    'horizon_hex',
+    'atmosphere_effect',
+    'setting_elements',
+    'focal_summary_th',
+  ],
+};
+
+const STORY_THEME_SCHEMA = {
+  type: Type.OBJECT,
+  description: 'ธีมภาพประกอบและองค์ประกอบภาพตามบริบทของเรื่องราวที่ผู้ใช้เล่า',
+  properties: {
+    scene_key: {
+      type: Type.STRING,
+      description:
+        'เลือกหนึ่งค่า: work_desk | study_books | rainy_window | social_cafe | night_overthink | home_quiet | city_commute | dawn_horizon',
+    },
+    title_th: {
+      type: Type.STRING,
+      description: 'ชื่อธีมภาพสั้นๆ ภาษาไทยที่สะท้อนเรื่องที่เล่า เช่น โต๊ะทำงานใต้แสงโคมไฟยามเย็น',
+    },
+    mood_caption_th: {
+      type: Type.STRING,
+      description: 'คำบรรยายบรรยากาศของภาพ 1 ประโยคที่เข้าใจอารมณ์ของเรื่องราว',
+    },
+    accent_color: {
+      type: Type.STRING,
+      description: 'โค้ดสี HEX โทนสงบ เช่น #3B5BDB หรือ #0F766E',
+    },
+    visual_blueprint: VISUAL_BLUEPRINT_SCHEMA,
+  },
+  required: ['scene_key', 'title_th', 'mood_caption_th', 'accent_color', 'visual_blueprint'],
+};
 
 const CBT_RESPONSE_SCHEMA = {
   type: Type.OBJECT,
@@ -205,30 +313,7 @@ const CBT_RESPONSE_SCHEMA = {
       type: Type.STRING,
       description: 'ก้าวเล็กๆ ที่อ่อนโยน 1-2 ประโยค',
     },
-    story_theme: {
-      type: Type.OBJECT,
-      description: 'ธีมภาพประกอบตามบริบทของเรื่องราวที่ผู้ใช้เล่า',
-      properties: {
-        scene_key: {
-          type: Type.STRING,
-          description:
-            'เลือกหนึ่งค่า: work_desk | study_books | rainy_window | social_cafe | night_overthink | home_quiet | city_commute | dawn_horizon',
-        },
-        title_th: {
-          type: Type.STRING,
-          description: 'ชื่อธีมภาพสั้นๆ ภาษาไทยที่สะท้อนเรื่องที่เล่า เช่น โต๊ะทำงานใต้แสงโคมไฟยามเย็น',
-        },
-        mood_caption_th: {
-          type: Type.STRING,
-          description: 'คำบรรยายบรรยากาศของภาพ 1 ประโยคที่เข้าใจอารมณ์ของเรื่องราว',
-        },
-        accent_color: {
-          type: Type.STRING,
-          description: 'โค้ดสี HEX โทนสงบ เช่น #3B5BDB หรือ #0F766E',
-        },
-      },
-      required: ['scene_key', 'title_th', 'mood_caption_th', 'accent_color'],
-    },
+    story_theme: STORY_THEME_SCHEMA,
   },
   required: [
     'situation',
@@ -245,27 +330,29 @@ const CBT_RESPONSE_SCHEMA = {
   ],
 };
 
-async function generateCbtWithRetry(
+const FREE_GEMINI_MODELS = ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'] as const;
+
+async function generateStructuredJsonWithFreeGemini(
   ai: GoogleGenAI,
-  anonymizedText: string,
-  systemInstruction: string
-) {
-  const modelsToTry = ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'];
+  userPrompt: string,
+  systemInstruction: string,
+  responseSchema: Record<string, unknown>
+): Promise<{ text: string; modelUsed: string }> {
   let lastError: unknown;
 
-  for (const modelName of modelsToTry) {
+  for (const modelName of FREE_GEMINI_MODELS) {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const timeoutPromise = new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error('503_UPSTREAM_TIMEOUT')), 12000)
+          setTimeout(() => reject(new Error('503_UPSTREAM_TIMEOUT')), 24000)
         );
         const callPromise = ai.models.generateContent({
           model: modelName,
-          contents: `ข้อความที่ผ่านการปิดบังตัวตนอัตโนมัติแล้ว:\n"""\n${anonymizedText.trim()}\n"""`,
+          contents: userPrompt,
           config: {
             systemInstruction,
             responseMimeType: 'application/json',
-            responseSchema: CBT_RESPONSE_SCHEMA,
+            responseSchema,
             ...(modelName === 'gemini-4-hydrogen'
               ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
               : {}),
@@ -278,7 +365,7 @@ async function generateCbtWithRetry(
           if (candidate.includes('Wait—NO!') || candidate.includes('": "..."')) {
             throw new Error('503_DEGRADED_OUTPUT');
           }
-          return candidate;
+          return { text: candidate, modelUsed: modelName };
         }
       } catch (err) {
         lastError = err;
@@ -286,11 +373,11 @@ async function generateCbtWithRetry(
         if (
           msg === 'MISSING_API_KEY' ||
           msg.includes('API_KEY_INVALID') ||
+          msg.includes('PERMISSION_DENIED') ||
           msg.includes('403')
         ) {
           throw err;
         }
-        // Immediately advance to the fallback model on timeout, degraded output, or non-transient model mismatch
         if (
           !isTransientUpstreamError(err) ||
           msg.includes('TIMEOUT') ||
@@ -298,11 +385,110 @@ async function generateCbtWithRetry(
         ) {
           break;
         }
-        await sleep(400 * (attempt + 1));
+        await sleep(500 * (attempt + 1));
       }
     }
   }
   throw lastError ?? new Error('UPSTREAM_UNAVAILABLE');
+}
+
+const ALLOWED_SCENE_KEYS = new Set([
+  'work_desk',
+  'study_books',
+  'rainy_window',
+  'social_cafe',
+  'night_overthink',
+  'home_quiet',
+  'city_commute',
+  'dawn_horizon',
+]);
+const ALLOWED_TIMES = new Set(['morning', 'afternoon', 'twilight', 'night', 'overcast']);
+const ALLOWED_EFFECTS = new Set([
+  'sunbeams',
+  'rain',
+  'stars',
+  'fireflies',
+  'mist',
+  'leaves',
+  'bokeh',
+  'calm',
+]);
+const ALLOWED_ELEMENTS = new Set([
+  'window_frame',
+  'desk_lamp',
+  'warm_mug',
+  'books_stack',
+  'potted_plant',
+  'rain_clouds',
+  'distant_hills',
+  'lanterns',
+  'curtains',
+  'calm_water',
+  'crescent_moon',
+  'notebook',
+  'vinyl_player',
+  'tea_steam',
+]);
+
+function validHex(val: unknown, fallback: string): string {
+  if (typeof val === 'string' && /^#[0-9a-fA-F]{6}$/.test(val.trim())) {
+    return val.trim();
+  }
+  return fallback;
+}
+
+function sanitizeStoryTheme(rawTheme: unknown) {
+  const st =
+    rawTheme && typeof rawTheme === 'object' ? (rawTheme as Record<string, unknown>) : null;
+  const vb =
+    st?.visual_blueprint && typeof st.visual_blueprint === 'object'
+      ? (st.visual_blueprint as Record<string, unknown>)
+      : null;
+
+  const rawElements = Array.isArray(vb?.setting_elements)
+    ? vb.setting_elements
+        .map((item) => String(item || '').trim())
+        .filter((item) => ALLOWED_ELEMENTS.has(item))
+        .slice(0, 5)
+    : [];
+
+  return {
+    scene_key:
+      st && typeof st.scene_key === 'string' && ALLOWED_SCENE_KEYS.has(st.scene_key)
+        ? st.scene_key
+        : 'rainy_window',
+    title_th:
+      st && typeof st.title_th === 'string' && st.title_th.trim()
+        ? st.title_th.trim().slice(0, 80)
+        : 'ภาพสะท้อนบรรยากาศเรื่องราวของคุณ',
+    mood_caption_th:
+      st && typeof st.mood_caption_th === 'string' && st.mood_caption_th.trim()
+        ? st.mood_caption_th.trim().slice(0, 180)
+        : 'บรรยากาศที่ช่วยถ่ายทอดน้ำหนักของเรื่องราวที่คุณเล่าออกมาอย่างเป็นกลาง',
+    accent_color: validHex(st?.accent_color, '#3B5BDB'),
+    visual_blueprint: {
+      time_of_day:
+        vb && typeof vb.time_of_day === 'string' && ALLOWED_TIMES.has(vb.time_of_day)
+          ? vb.time_of_day
+          : 'twilight',
+      sky_top_hex: validHex(vb?.sky_top_hex, '#2A3F6D'),
+      sky_bottom_hex: validHex(vb?.sky_bottom_hex, '#E8C5B0'),
+      glow_hex: validHex(vb?.glow_hex, '#FDBA74'),
+      horizon_hex: validHex(vb?.horizon_hex, '#2D3A54'),
+      atmosphere_effect:
+        vb && typeof vb.atmosphere_effect === 'string' && ALLOWED_EFFECTS.has(vb.atmosphere_effect)
+          ? vb.atmosphere_effect
+          : 'bokeh',
+      setting_elements:
+        rawElements.length > 0
+          ? rawElements
+          : ['window_frame', 'desk_lamp', 'warm_mug', 'potted_plant'],
+      focal_summary_th:
+        vb && typeof vb.focal_summary_th === 'string' && vb.focal_summary_th.trim()
+          ? vb.focal_summary_th.trim().slice(0, 140)
+          : 'มุมพักใจที่สงบ อบอุ่น และปลอดภัยสำหรับจัดระเบียบความคิด',
+    },
+  };
 }
 
 async function startServer() {
@@ -321,8 +507,8 @@ async function startServer() {
       cloudLlmDailyLimit: DAILY_LLM_LIMIT,
       cloudSttUsedToday: bucket.sttCount,
       cloudSttDailyLimit: DAILY_STT_LIMIT,
-      optInVisualUsedThisWeek: 0,
-      optInVisualWeeklyLimit: 3,
+      optInVisualUsedThisWeek: bucket.visualCount,
+      optInVisualWeeklyLimit: DAILY_VISUAL_LIMIT,
       killSwitchActive: KILL_SWITCH,
       regionNotice: REGION_NOTICE,
     });
@@ -373,13 +559,13 @@ async function startServer() {
       const systemInstruction =
         mode === 'limited' ? CBT_SYSTEM_INSTRUCTION_LIMITED : CBT_SYSTEM_INSTRUCTION_STANDARD;
 
-      const rawText = await generateCbtWithRetry(ai, anonymizedText, systemInstruction);
-      const cleanedJson = rawText
-        .trim()
-        .replace(/^```(?:json)?\s*/i, '')
-        .replace(/\s*```$/i, '')
-        .trim();
-      const parsed = JSON.parse(cleanedJson);
+      const { text: rawText } = await generateStructuredJsonWithFreeGemini(
+        ai,
+        `ข้อความที่ผ่านการปิดบังตัวตนอัตโนมัติแล้ว:\n"""\n${anonymizedText.trim()}\n"""`,
+        systemInstruction,
+        CBT_RESPONSE_SCHEMA
+      );
+      const parsed = JSON.parse(extractJsonObjectString(rawText));
       const allowedNeeds = new Set(['grounding', 'warmth_rest', 'release_calm', 'hope_space']);
       if (!allowedNeeds.has(parsed.broad_emotional_need)) {
         parsed.broad_emotional_need = 'grounding';
@@ -421,35 +607,7 @@ async function startServer() {
             })
         : [];
 
-      const allowedSceneKeys = new Set([
-        'work_desk',
-        'study_books',
-        'rainy_window',
-        'social_cafe',
-        'night_overthink',
-        'home_quiet',
-        'city_commute',
-        'dawn_horizon',
-      ]);
-      const st = parsed.story_theme;
-      parsed.story_theme = {
-        scene_key:
-          st && typeof st.scene_key === 'string' && allowedSceneKeys.has(st.scene_key)
-            ? st.scene_key
-            : 'rainy_window',
-        title_th:
-          st && typeof st.title_th === 'string' && st.title_th.trim()
-            ? st.title_th.trim().slice(0, 80)
-            : 'ภาพสะท้อนบรรยากาศเรื่องราวของคุณ',
-        mood_caption_th:
-          st && typeof st.mood_caption_th === 'string' && st.mood_caption_th.trim()
-            ? st.mood_caption_th.trim().slice(0, 180)
-            : 'บรรยากาศที่ช่วยถ่ายทอดน้ำหนักของเรื่องราวที่คุณเล่าออกมาอย่างเป็นกลาง',
-        accent_color:
-          st && typeof st.accent_color === 'string' && /^#[0-9a-fA-F]{6}$/.test(st.accent_color.trim())
-            ? st.accent_color.trim()
-            : '#3B5BDB',
-      };
+      parsed.story_theme = sanitizeStoryTheme(parsed.story_theme);
 
       parsed.cognitive_biases = Array.isArray(parsed.cognitive_biases)
         ? parsed.cognitive_biases
@@ -470,6 +628,7 @@ async function startServer() {
               })
             )
         : [];
+      parsed.ai_source = 'free_cloud_gemini';
       parsed.limitedMode = mode === 'limited';
 
       bucket.llmCount += 1;
@@ -479,6 +638,77 @@ async function startServer() {
         quota: {
           cloudLlmUsedToday: bucket.llmCount,
           cloudLlmDailyLimit: DAILY_LLM_LIMIT,
+        },
+      });
+    } catch (err: unknown) {
+      const friendly = formatFriendlyThaiApiError(err);
+      res.status(friendly.status).json({ error: friendly.message });
+    }
+  });
+
+  // Free-tier Gemini Story Visual Scene Composer (no paid *-image model required)
+  app.post('/api/visual/compose', async (req, res) => {
+    if (KILL_SWITCH) {
+      res.status(503).json({
+        error: 'ฟีเจอร์ Cloud ถูกปิดชั่วคราว คุณยังดูภาพบรรยากาศบนเครื่องได้ตามปกติ',
+      });
+      return;
+    }
+
+    const clientKey = getClientKey(req);
+    const bucket = getBucket(clientKey);
+    if (bucket.visualCount >= DAILY_VISUAL_LIMIT) {
+      res.status(429).json({
+        error: `ครบโควตาสร้างภาพด้วย Gemini ฟรีรายวันแล้ว (${DAILY_VISUAL_LIMIT} ครั้ง/วัน)`,
+      });
+      return;
+    }
+
+    const { anonymizedText, broadEmotionalNeed, previousSceneKey } = req.body as {
+      anonymizedText?: string;
+      broadEmotionalNeed?: string;
+      previousSceneKey?: string;
+    };
+
+    if (!anonymizedText || typeof anonymizedText !== 'string' || anonymizedText.trim().length < 3) {
+      res.status(400).json({ error: 'กรุณามีข้อมูลเรื่องราวอย่างน้อย 3 ตัวอักษรเพื่อสร้างภาพ' });
+      return;
+    }
+
+    if (hasServerHighRiskSignal(anonymizedText)) {
+      res.status(422).json({
+        circuitBreaker: true,
+        error: 'ตรวจพบสัญญาณความเสี่ยงสูง ระบบงดสร้างภาพอัตโนมัติ กรุณาติดต่อสายด่วน 1323',
+      });
+      return;
+    }
+
+    try {
+      const ai = getAiClient();
+      const visualSystemInstruction = `คุณคือนักออกแบบฉากภาพบรรยากาศบำบัดของแอป KitArRai (คิดอะไร)
+หน้าที่ของคุณคือวิเคราะห์เนื้อหาที่ผ่านการปิดบังตัวตนแล้ว และออกแบบ "ภาพฉากสถานที่ปลอดภัยและบรรยากาศ" เป็น JSON ตาม schema ที่กำหนด
+กฎความปลอดภัย:
+1. ห้ามมีบุคคล ใบหน้า ร่างกายคน สิ่งของอันตราย ของมีคม อาวุธ ยา หรือภาพรุนแรงเด็ดขาด
+2. เลือกโทนสี HEX ที่กลมกลืน นุ่มนวล สบายตา สะท้อนอารมณ์และความหวังอย่างอ่อนโยน
+3. เลือก setting_elements 3-5 อย่างที่เข้ากับเรื่องราวจริง และสร้างสรรค์มุมมองใหม่ที่แตกต่างจากเดิมเล็กน้อยหากมี previousSceneKey`;
+
+      const { text: rawVisual } = await generateStructuredJsonWithFreeGemini(
+        ai,
+        `บริบทเรื่องราว (ปิดบังตัวตนแล้ว):\n"""\n${anonymizedText.trim().slice(0, 1500)}\n"""\nความต้องการทางใจหลัก: ${broadEmotionalNeed || 'grounding'}\nฉากก่อนหน้า: ${previousSceneKey || 'none'}`,
+        visualSystemInstruction,
+        STORY_THEME_SCHEMA
+      );
+
+      const parsedTheme = JSON.parse(extractJsonObjectString(rawVisual));
+      const sanitizedTheme = sanitizeStoryTheme(parsedTheme);
+
+      bucket.visualCount += 1;
+
+      res.json({
+        story_theme: sanitizedTheme,
+        quota: {
+          optInVisualUsedThisWeek: bucket.visualCount,
+          optInVisualWeeklyLimit: DAILY_VISUAL_LIMIT,
         },
       });
     } catch (err: unknown) {

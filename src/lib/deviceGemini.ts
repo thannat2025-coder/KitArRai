@@ -3,8 +3,13 @@ import type {
   CbtReflectionResult,
   CognitiveBiasItem,
   StorySceneKey,
+  StoryThemeVisual,
+  StoryVisualBlueprint,
+  VisualAtmosphereEffect,
+  VisualSettingElement,
+  VisualTimeOfDay,
 } from '../types/cbt';
-import { inferStoryThemeFromText } from '../components/StoryThemeVisual';
+import { getDefaultBlueprintForScene, inferStoryThemeFromText } from '../components/StoryThemeVisual';
 
 interface DeviceAiSession {
   prompt: (
@@ -33,6 +38,79 @@ interface LegacyWindowAiApi {
     create?: (options?: { systemPrompt?: string }) => Promise<DeviceAiSession>;
   };
 }
+
+const STORY_THEME_JSON_SCHEMA: Record<string, unknown> = {
+  type: 'object',
+  properties: {
+    scene_key: {
+      type: 'string',
+      enum: [
+        'work_desk',
+        'study_books',
+        'rainy_window',
+        'social_cafe',
+        'night_overthink',
+        'home_quiet',
+        'city_commute',
+        'dawn_horizon',
+      ],
+    },
+    title_th: { type: 'string' },
+    mood_caption_th: { type: 'string' },
+    accent_color: { type: 'string' },
+    visual_blueprint: {
+      type: 'object',
+      properties: {
+        time_of_day: {
+          type: 'string',
+          enum: ['morning', 'afternoon', 'twilight', 'night', 'overcast'],
+        },
+        sky_top_hex: { type: 'string' },
+        sky_bottom_hex: { type: 'string' },
+        glow_hex: { type: 'string' },
+        horizon_hex: { type: 'string' },
+        atmosphere_effect: {
+          type: 'string',
+          enum: ['sunbeams', 'rain', 'stars', 'fireflies', 'mist', 'leaves', 'bokeh', 'calm'],
+        },
+        setting_elements: {
+          type: 'array',
+          items: {
+            type: 'string',
+            enum: [
+              'window_frame',
+              'desk_lamp',
+              'warm_mug',
+              'books_stack',
+              'potted_plant',
+              'rain_clouds',
+              'distant_hills',
+              'lanterns',
+              'curtains',
+              'calm_water',
+              'crescent_moon',
+              'notebook',
+              'vinyl_player',
+              'tea_steam',
+            ],
+          },
+        },
+        focal_summary_th: { type: 'string' },
+      },
+      required: [
+        'time_of_day',
+        'sky_top_hex',
+        'sky_bottom_hex',
+        'glow_hex',
+        'horizon_hex',
+        'atmosphere_effect',
+        'setting_elements',
+        'focal_summary_th',
+      ],
+    },
+  },
+  required: ['scene_key', 'title_th', 'mood_caption_th', 'accent_color', 'visual_blueprint'],
+};
 
 const CBT_JSON_SCHEMA: Record<string, unknown> = {
   type: 'object',
@@ -71,28 +149,7 @@ const CBT_JSON_SCHEMA: Record<string, unknown> = {
       enum: ['grounding', 'warmth_rest', 'release_calm', 'hope_space'],
     },
     gentle_next_step: { type: 'string' },
-    story_theme: {
-      type: 'object',
-      properties: {
-        scene_key: {
-          type: 'string',
-          enum: [
-            'work_desk',
-            'study_books',
-            'rainy_window',
-            'social_cafe',
-            'night_overthink',
-            'home_quiet',
-            'city_commute',
-            'dawn_horizon',
-          ],
-        },
-        title_th: { type: 'string' },
-        mood_caption_th: { type: 'string' },
-        accent_color: { type: 'string' },
-      },
-      required: ['scene_key', 'title_th', 'mood_caption_th', 'accent_color'],
-    },
+    story_theme: STORY_THEME_JSON_SCHEMA,
   },
   required: [
     'situation',
@@ -123,7 +180,7 @@ function buildDeviceSystemInstruction(mode: 'standard' | 'limited'): string {
    - behaviors_or_urges: เฉพาะพฤติกรรมหรือการจัดการที่กล่าวถึงจริง หากไม่กล่าวถึงให้คืน ""
 3. cognitive_biases: สกัดอคติทางความคิดที่สังเกตได้จริงจากคำพูด (0-3 ข้อ ถ้าไม่ชัดให้คืน [])
 4. broad_emotional_need: เลือกหนึ่งค่าจาก "grounding" | "warmth_rest" | "release_calm" | "hope_space"
-5. story_theme: เลือก scene_key จาก work_desk | study_books | rainy_window | social_cafe | night_overthink | home_quiet | city_commute | dawn_horizon พร้อม title_th, mood_caption_th, accent_color (HEX)
+5. story_theme: เลือก scene_key, title_th, mood_caption_th, accent_color (HEX) พร้อม visual_blueprint ที่ไม่มีบุคคล ไม่มีของอันตราย (ระบุ time_of_day, sky_top_hex, sky_bottom_hex, glow_hex, horizon_hex, atmosphere_effect, setting_elements 3-5 อย่าง, focal_summary_th)
 6. empathic_reflection: สะท้อนความเข้าใจภาษาไทยอบอุ่น 2-3 ประโยค
 7. gentle_next_step: ก้าวเล็กๆ ที่อ่อนโยน 1-2 ประโยค
 8. ตอบเป็น JSON object เท่านั้น ห้ามมีข้อความอื่นนอก JSON`;
@@ -184,6 +241,111 @@ function extractJsonObjectString(raw: string): string {
     return trimmed.slice(firstBrace, lastBrace + 1);
   }
   return trimmed;
+}
+
+const ALLOWED_SCENE_KEYS = new Set<StorySceneKey>([
+  'work_desk',
+  'study_books',
+  'rainy_window',
+  'social_cafe',
+  'night_overthink',
+  'home_quiet',
+  'city_commute',
+  'dawn_horizon',
+]);
+const ALLOWED_TIMES = new Set<VisualTimeOfDay>(['morning', 'afternoon', 'twilight', 'night', 'overcast']);
+const ALLOWED_EFFECTS = new Set<VisualAtmosphereEffect>([
+  'sunbeams',
+  'rain',
+  'stars',
+  'fireflies',
+  'mist',
+  'leaves',
+  'bokeh',
+  'calm',
+]);
+const ALLOWED_ELEMENTS = new Set<VisualSettingElement>([
+  'window_frame',
+  'desk_lamp',
+  'warm_mug',
+  'books_stack',
+  'potted_plant',
+  'rain_clouds',
+  'distant_hills',
+  'lanterns',
+  'curtains',
+  'calm_water',
+  'crescent_moon',
+  'notebook',
+  'vinyl_player',
+  'tea_steam',
+]);
+
+function validHex(val: unknown, fallback: string): string {
+  if (typeof val === 'string' && /^#[0-9a-fA-F]{6}$/.test(val.trim())) {
+    return val.trim();
+  }
+  return fallback;
+}
+
+function sanitizeStoryThemePayload(
+  rawThemeObj: unknown,
+  fallbackText: string
+): StoryThemeVisual {
+  const fallbackTheme = inferStoryThemeFromText(fallbackText);
+  const rawTheme =
+    rawThemeObj && typeof rawThemeObj === 'object'
+      ? (rawThemeObj as Record<string, unknown>)
+      : null;
+  const rawSceneKey = String(rawTheme?.scene_key || '') as StorySceneKey;
+  const sceneKey = ALLOWED_SCENE_KEYS.has(rawSceneKey) ? rawSceneKey : fallbackTheme.scene_key;
+  const defaultBlueprint = getDefaultBlueprintForScene(sceneKey);
+
+  const rawVb =
+    rawTheme?.visual_blueprint && typeof rawTheme.visual_blueprint === 'object'
+      ? (rawTheme.visual_blueprint as Record<string, unknown>)
+      : null;
+
+  const rawElements = Array.isArray(rawVb?.setting_elements)
+    ? rawVb.setting_elements
+        .map((el) => String(el || '').trim() as VisualSettingElement)
+        .filter((el) => ALLOWED_ELEMENTS.has(el))
+        .slice(0, 5)
+    : [];
+
+  const visualBlueprint: StoryVisualBlueprint = {
+    time_of_day: ALLOWED_TIMES.has(String(rawVb?.time_of_day) as VisualTimeOfDay)
+      ? (String(rawVb?.time_of_day) as VisualTimeOfDay)
+      : defaultBlueprint.time_of_day,
+    sky_top_hex: validHex(rawVb?.sky_top_hex, defaultBlueprint.sky_top_hex),
+    sky_bottom_hex: validHex(rawVb?.sky_bottom_hex, defaultBlueprint.sky_bottom_hex),
+    glow_hex: validHex(rawVb?.glow_hex, defaultBlueprint.glow_hex),
+    horizon_hex: validHex(rawVb?.horizon_hex, defaultBlueprint.horizon_hex),
+    atmosphere_effect: ALLOWED_EFFECTS.has(
+      String(rawVb?.atmosphere_effect) as VisualAtmosphereEffect
+    )
+      ? (String(rawVb?.atmosphere_effect) as VisualAtmosphereEffect)
+      : defaultBlueprint.atmosphere_effect,
+    setting_elements: rawElements.length > 0 ? rawElements : defaultBlueprint.setting_elements,
+    focal_summary_th:
+      typeof rawVb?.focal_summary_th === 'string' && rawVb.focal_summary_th.trim()
+        ? rawVb.focal_summary_th.trim().slice(0, 140)
+        : defaultBlueprint.focal_summary_th,
+  };
+
+  return {
+    scene_key: sceneKey,
+    title_th:
+      typeof rawTheme?.title_th === 'string' && rawTheme.title_th.trim()
+        ? rawTheme.title_th.trim().slice(0, 80)
+        : fallbackTheme.title_th,
+    mood_caption_th:
+      typeof rawTheme?.mood_caption_th === 'string' && rawTheme.mood_caption_th.trim()
+        ? rawTheme.mood_caption_th.trim().slice(0, 180)
+        : fallbackTheme.mood_caption_th,
+    accent_color: validHex(rawTheme?.accent_color, fallbackTheme.accent_color),
+    visual_blueprint: visualBlueprint,
+  };
 }
 
 function sanitizeCbtReflectionPayload(
@@ -264,39 +426,7 @@ function sanitizeCbtReflectionPayload(
         }))
     : [];
 
-  const allowedSceneKeys = new Set<StorySceneKey>([
-    'work_desk',
-    'study_books',
-    'rainy_window',
-    'social_cafe',
-    'night_overthink',
-    'home_quiet',
-    'city_commute',
-    'dawn_horizon',
-  ]);
-  const fallbackTheme = inferStoryThemeFromText(anonymizedText);
-  const rawTheme =
-    parsed.story_theme && typeof parsed.story_theme === 'object'
-      ? (parsed.story_theme as Record<string, unknown>)
-      : null;
-  const rawSceneKey = String(rawTheme?.scene_key || '') as StorySceneKey;
-
-  const storyTheme = {
-    scene_key: allowedSceneKeys.has(rawSceneKey) ? rawSceneKey : fallbackTheme.scene_key,
-    title_th:
-      typeof rawTheme?.title_th === 'string' && rawTheme.title_th.trim()
-        ? rawTheme.title_th.trim().slice(0, 80)
-        : fallbackTheme.title_th,
-    mood_caption_th:
-      typeof rawTheme?.mood_caption_th === 'string' && rawTheme.mood_caption_th.trim()
-        ? rawTheme.mood_caption_th.trim().slice(0, 180)
-        : fallbackTheme.mood_caption_th,
-    accent_color:
-      typeof rawTheme?.accent_color === 'string' &&
-      /^#[0-9a-fA-F]{6}$/.test(rawTheme.accent_color.trim())
-        ? rawTheme.accent_color.trim()
-        : fallbackTheme.accent_color,
-  };
+  const storyTheme = sanitizeStoryThemePayload(parsed.story_theme, anonymizedText);
 
   const empathicReflection =
     typeof parsed.empathic_reflection === 'string' && parsed.empathic_reflection.trim()
@@ -320,6 +450,7 @@ function sanitizeCbtReflectionPayload(
     broad_emotional_need: broadEmotionalNeed,
     gentle_next_step: gentleNextStep,
     story_theme: storyTheme,
+    ai_source: 'device_gemini',
     limitedMode: mode === 'limited',
   };
 }
@@ -336,7 +467,7 @@ export async function reflectWithDeviceGemini(
 
   let session: DeviceAiSession | null = null;
   const controller = new AbortController();
-  const timeoutId = window.setTimeout(() => controller.abort(), 16000);
+  const timeoutId = window.setTimeout(() => controller.abort(), 18000);
 
   try {
     const modern = getModernLanguageModel();
@@ -360,7 +491,6 @@ export async function reflectWithDeviceGemini(
         signal: controller.signal,
       });
     } catch {
-      // Retry once without responseConstraint if browser implementation doesn't support it
       rawOutput = await session.prompt(userPrompt, { signal: controller.signal });
     }
 
@@ -377,6 +507,60 @@ export async function reflectWithDeviceGemini(
       session?.destroy?.();
     } catch {
       // ignore destroy errors
+    }
+  }
+}
+
+export async function composeVisualWithDeviceGemini(
+  anonymizedText: string,
+  broadEmotionalNeed: BroadEmotionalNeed
+): Promise<StoryThemeVisual | null> {
+  const available = await isDeviceGeminiAvailable();
+  if (!available) return null;
+
+  const systemInstruction = `คุณคือนักออกแบบฉากภาพบรรยากาศบำบัดของแอป KitArRai ออกแบบเฉพาะองค์ประกอบภาพที่ไม่มีบุคคลและไม่มีสิ่งอันตราย คืนค่าเป็น JSON ตามโครงสร้าง story_theme เท่านั้น`;
+  const userPrompt = `เรื่องราว (ปิดบังตัวตนแล้ว): """${anonymizedText.trim().slice(0, 1200)}"""\nความต้องการทางใจ: ${broadEmotionalNeed}`;
+
+  let session: DeviceAiSession | null = null;
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 14000);
+
+  try {
+    const modern = getModernLanguageModel();
+    if (modern?.create) {
+      session = await modern.create({
+        initialPrompts: [{ role: 'system', content: systemInstruction }],
+      });
+    } else {
+      const legacy = getLegacyWindowAi();
+      if (legacy?.create) {
+        session = await legacy.create({ systemPrompt: systemInstruction });
+      }
+    }
+
+    if (!session) return null;
+
+    let rawOutput = '';
+    try {
+      rawOutput = await session.prompt(userPrompt, {
+        responseConstraint: STORY_THEME_JSON_SCHEMA,
+        signal: controller.signal,
+      });
+    } catch {
+      rawOutput = await session.prompt(userPrompt, { signal: controller.signal });
+    }
+
+    if (!rawOutput.trim()) return null;
+    const parsed = JSON.parse(extractJsonObjectString(rawOutput)) as Record<string, unknown>;
+    return sanitizeStoryThemePayload(parsed, anonymizedText);
+  } catch {
+    return null;
+  } finally {
+    window.clearTimeout(timeoutId);
+    try {
+      session?.destroy?.();
+    } catch {
+      // ignore
     }
   }
 }

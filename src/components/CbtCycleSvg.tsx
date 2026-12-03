@@ -58,6 +58,9 @@ interface CbtCycleSvgProps {
   onToggleRehydrate: (val: boolean) => void;
   safetyLevel: 0 | 1 | 2 | 3;
   lowStimulationMode: boolean;
+  isRegeneratingVisual?: boolean;
+  visualError?: string | null;
+  onRegenerateVisual?: () => void;
   belowDiagramExtra?: React.ReactNode;
   rightSidebarExtra?: React.ReactNode;
 }
@@ -128,6 +131,9 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
   onToggleRehydrate,
   safetyLevel,
   lowStimulationMode,
+  isRegeneratingVisual = false,
+  visualError = null,
+  onRegenerateVisual,
   belowDiagramExtra,
   rightSidebarExtra,
 }) => {
@@ -396,6 +402,9 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
         reflection={reflection}
         safetyLevel={safetyLevel}
         lowStimulationMode={lowStimulationMode}
+        isRegenerating={isRegeneratingVisual}
+        visualError={visualError}
+        onRegenerateVisual={onRegenerateVisual}
       />
 
       {/* 2. Top Priority Section directly under Story Theme: Left (Diagram + Breathing/Body) & Right (Editor + Safe Place Gacha) */}

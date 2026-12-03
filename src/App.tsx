@@ -29,7 +29,7 @@ import {
 } from './lib/cryptoStorage';
 import { deidentifyThaiText, rehydrateCbtResult } from './lib/deidentify';
 import { detectLocalCognitiveBiases, COGNITIVE_BIAS_PRESETS } from './lib/cognitiveBiases';
-import { reflectWithDeviceGemini } from './lib/deviceGemini';
+import { composeVisualWithDeviceGemini, reflectWithDeviceGemini } from './lib/deviceGemini';
 import { evaluateLlmOutputSafety, runSafetyGateWithTimeout } from './lib/safetyGate';
 import { OnboardingConsent } from './components/OnboardingConsent';
 import { VoiceTextInput, type DirectThoughtRecordDraft } from './components/VoiceTextInput';
@@ -76,6 +76,8 @@ export default function App() {
   // Step 4-6 Results state
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
+  const [isRegeneratingVisual, setIsRegeneratingVisual] = useState(false);
+  const [visualError, setVisualError] = useState<string | null>(null);
   const [editedCbtResult, setEditedCbtResult] = useState<CbtReflectionResult | null>(null);
   const [rehydrateEnabled, setRehydrateEnabled] = useState(true);
   const [outputSafetyAlert, setOutputSafetyAlert] = useState<SafetyGateResult | null>(null);
@@ -246,6 +248,7 @@ export default function App() {
         ? 'ลองวางโทรศัพท์ลงสักครู่ ดื่มน้ำอุ่น หรืออยู่ใกล้คนที่คุณสบายใจ หากอยากมีคนรับฟังโทร 1323 ได้เสมอ'
         : 'ลองเลือก 1 จุดเล็กๆ ที่ยังว่างหรือยังไม่ได้ให้คะแนน แล้วค่อยๆ เติมตามจริงเพื่อดูภาพรวมใจตัวเองได้ชัดขึ้น',
       story_theme: inferStoryThemeFromText(anonText),
+      ai_source: 'local_template',
       limitedMode: limited,
     };
 
@@ -372,6 +375,80 @@ export default function App() {
     }
   };
 
+  const handleRegenerateVisual = async () => {
+    if (!editedCbtResult) return;
+    setVisualError(null);
+    setIsRegeneratingVisual(true);
+
+    const storySummaryRaw = [
+      editedCbtResult.situation,
+      editedCbtResult.automatic_thoughts,
+      editedCbtResult.emotions.map((e) => e.label).join(' '),
+      editedCbtResult.physical_sensations,
+      editedCbtResult.behaviors_or_urges,
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .trim();
+
+    const safeSourceText =
+      deidentifyThaiText(storySummaryRaw || rawText, { enableSecondPass: true }).anonymizedText ||
+      'กำลังต้องการพื้นที่สงบและกำลังใจ';
+
+    try {
+      const deviceTheme = await composeVisualWithDeviceGemini(
+        safeSourceText,
+        editedCbtResult.broad_emotional_need
+      );
+      if (deviceTheme) {
+        setEditedCbtResult((prev) =>
+          prev ? { ...prev, story_theme: deviceTheme, ai_source: 'device_gemini' } : prev
+        );
+        return;
+      }
+
+      if (!consent?.consentCloudAnonymizedCbt) {
+        const localTheme = inferStoryThemeFromText(safeSourceText);
+        setEditedCbtResult((prev) => (prev ? { ...prev, story_theme: localTheme } : prev));
+        return;
+      }
+
+      const resp = await fetch('/api/visual/compose', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          anonymizedText: safeSourceText,
+          broadEmotionalNeed: editedCbtResult.broad_emotional_need,
+          previousSceneKey: editedCbtResult.story_theme?.scene_key,
+        }),
+      });
+      const data = await resp.json();
+
+      if (!resp.ok) {
+        setVisualError(data.error || 'ไม่สามารถสร้างภาพด้วย Gemini ฟรีได้ในขณะนี้');
+        return;
+      }
+
+      if (data.quota) {
+        setQuota((prev) => (prev ? { ...prev, ...data.quota } : prev));
+      }
+
+      setEditedCbtResult((prev) =>
+        prev
+          ? {
+              ...prev,
+              story_theme: data.story_theme,
+              ai_source: 'free_cloud_gemini',
+            }
+          : prev
+      );
+    } catch {
+      setVisualError('ไม่สามารถเชื่อมต่อเพื่อสร้างภาพใหม่ได้ในขณะนี้ กรุณาลองอีกครั้ง');
+    } finally {
+      setIsRegeneratingVisual(false);
+    }
+  };
+
   const handleSaveToLocalEncryptedHistory = async () => {
     if (!displayedCbt) return;
     if (!consent?.consentLocalEncryptedHistory) {
@@ -491,6 +568,7 @@ export default function App() {
     setEditedCbtResult(null);
     setOutputSafetyAlert(null);
     setApiError(null);
+    setVisualError(null);
     setSavedNotice(false);
     setPipelineStep('input');
     setActiveTab('reflect');
@@ -703,6 +781,9 @@ export default function App() {
                       onToggleRehydrate={setRehydrateEnabled}
                       safetyLevel={effectiveSafetyLevel}
                       lowStimulationMode={consent.lowStimulationMode}
+                      isRegeneratingVisual={isRegeneratingVisual}
+                      visualError={visualError}
+                      onRegenerateVisual={handleRegenerateVisual}
                       belowDiagramExtra={
                         <SafePlaceSection
                           controller={safePlaceController}

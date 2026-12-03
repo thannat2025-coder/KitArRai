@@ -11,6 +11,9 @@ import {
   CheckCircle2,
   AlertCircle,
   Send,
+  ChevronLeft,
+  ChevronRight,
+  Download,
 } from 'lucide-react';
 import type { StoredReflectionEntry } from '../types/cbt';
 import {
@@ -19,7 +22,7 @@ import {
 } from '../lib/googleAuth';
 import { GoogleSignInButton } from './GoogleSignInButton';
 
-export type DiaryPeriod = 'daily' | 'weekly' | 'monthly';
+export type DiaryPeriod = 'weekly' | 'monthly';
 
 interface LocalHistoryAndExportProps {
   entries: StoredReflectionEntry[];
@@ -34,10 +37,83 @@ interface LocalHistoryAndExportProps {
 }
 
 const PERIOD_LABELS: Record<DiaryPeriod, string> = {
-  daily: 'รายวัน (วันนี้ / ล่าสุด)',
-  weekly: 'รายสัปดาห์ (7 วันล่าสุด)',
-  monthly: 'รายเดือน (30 วันล่าสุด)',
+  weekly: 'ตารางรายสัปดาห์',
+  monthly: 'ตารางรายเดือน',
 };
+
+export function toLocalDateKey(input: string | Date): string {
+  const d = typeof input === 'string' ? new Date(input) : input;
+  if (Number.isNaN(d.getTime())) {
+    return typeof input === 'string' ? input.slice(0, 10) : '';
+  }
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function parseDateKey(dateKey: string): Date {
+  const [y, m, d] = dateKey.split('-').map((n) => Number(n));
+  if (!y || !m || !d) return new Date();
+  return new Date(y, m - 1, d, 12, 0, 0, 0);
+}
+
+function addDaysToKey(dateKey: string, deltaDays: number): string {
+  const d = parseDateKey(dateKey);
+  d.setDate(d.getDate() + deltaDays);
+  return toLocalDateKey(d);
+}
+
+function getMonthBounds(yearMonth: string): { start: string; end: string } {
+  const [yStr, mStr] = yearMonth.split('-');
+  const y = Number(yStr);
+  const m = Number(mStr);
+  if (!y || !m) {
+    const now = new Date();
+    const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    return getMonthBounds(ym);
+  }
+  const lastDay = new Date(y, m, 0).getDate();
+  return {
+    start: `${yStr}-${mStr}-01`,
+    end: `${yStr}-${mStr}-${String(lastDay).padStart(2, '0')}`,
+  };
+}
+
+function shiftYearMonth(yearMonth: string, deltaMonths: number): string {
+  const [y, m] = yearMonth.split('-').map(Number);
+  const d = new Date(y || new Date().getFullYear(), (m || 1) - 1 + deltaMonths, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function formatThaiDateShort(dateKey: string): string {
+  const d = parseDateKey(dateKey);
+  return d.toLocaleDateString('th-TH', {
+    day: 'numeric',
+    month: 'short',
+    year: '2-digit',
+  });
+}
+
+function formatThaiDayHeading(dateKey: string): string {
+  const d = parseDateKey(dateKey);
+  return d.toLocaleDateString('th-TH', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+function formatThaiMonthLabel(yearMonth: string): string {
+  const [y, m] = yearMonth.split('-').map(Number);
+  if (!y || !m) return yearMonth;
+  const d = new Date(y, m - 1, 1);
+  return d.toLocaleDateString('th-TH', {
+    month: 'long',
+    year: 'numeric',
+  });
+}
 
 function formatEmotionLabel(em: {
   label: string;
@@ -120,7 +196,7 @@ export function downloadPlainText(entry: StoredReflectionEntry): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `kitarrai-reflection-${entry.createdAt.slice(0, 10)}.txt`;
+  a.download = `kitarrai-reflection-${toLocalDateKey(entry.createdAt)}.txt`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -129,49 +205,45 @@ export function downloadPlainText(entry: StoredReflectionEntry): void {
 
 interface PeriodSummaryStats {
   filtered: StoredReflectionEntry[];
+  uniqueDaysCount: number;
   topEmotions: { label: string; avgScore10: number | null; count: number }[];
   stressors: string[];
   thoughts: string[];
   bodySignals: string[];
 }
 
-function summarizeDiaryPeriod(
+function summarizeDateRange(
   entries: StoredReflectionEntry[],
-  period: DiaryPeriod,
-  selectedDate: string
+  startDate: string,
+  endDate: string
 ): PeriodSummaryStats {
-  const now = new Date();
-  const todayStr = now.toISOString().slice(0, 10);
-  const targetDay = selectedDate || todayStr;
+  const normStart = startDate <= endDate ? startDate : endDate;
+  const normEnd = startDate <= endDate ? endDate : startDate;
 
   const filtered = entries
     .filter((entry) => {
-      const entryDate = new Date(entry.createdAt);
-      const entryDayStr = entry.createdAt.slice(0, 10);
-      if (period === 'daily') {
-        return entryDayStr === targetDay;
-      }
-      const diffDays = (now.getTime() - entryDate.getTime()) / (1000 * 60 * 60 * 24);
-      if (period === 'weekly') {
-        return diffDays <= 7 && diffDays >= -1;
-      }
-      return diffDays <= 30 && diffDays >= -1;
+      const dayKey = toLocalDateKey(entry.createdAt);
+      if (normStart && dayKey < normStart) return false;
+      if (normEnd && dayKey > normEnd) return false;
+      return true;
     })
     .sort((a, b) => {
       // Place direct Thought Record entries at the very end (ท้ายสุด) of the therapist form
       const aDirect = a.entrySource === 'direct_thought_record' ? 1 : 0;
       const bDirect = b.entrySource === 'direct_thought_record' ? 1 : 0;
       if (aDirect !== bDirect) return aDirect - bDirect;
-      // Within each section, sort chronologically ascending (oldest -> newest) so new records append to the bottom
+      // Within each section, sort chronologically ascending (oldest -> newest)
       return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
     });
 
+  const daySet = new Set<string>();
   const emotionMap = new Map<string, { sum10: number; scoredCount: number; count: number }>();
   const stressors: string[] = [];
   const thoughts: string[] = [];
   const bodySignals: string[] = [];
 
   for (const item of filtered) {
+    daySet.add(toLocalDateKey(item.createdAt));
     if (item.cbt.situation) stressors.push(item.cbt.situation);
     if (item.cbt.automatic_thoughts) thoughts.push(item.cbt.automatic_thoughts);
     if (item.cbt.physical_sensations) bodySignals.push(item.cbt.physical_sensations);
@@ -204,6 +276,7 @@ function summarizeDiaryPeriod(
 
   return {
     filtered,
+    uniqueDaysCount: daySet.size,
     topEmotions,
     stressors,
     thoughts,
@@ -211,21 +284,124 @@ function summarizeDiaryPeriod(
   };
 }
 
+// --- Thai-aware monospace visual width helpers for clean .TXT tables ---
+const THAI_COMBINING_RE = /[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]/g;
+const GRAPHEME_CLUSTER_RE = /[^\u0E31\u0E34-\u0E3A\u0E47-\u0E4E][\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]*/gu;
+
+function visualWidth(str: string): number {
+  return Array.from(str.replace(THAI_COMBINING_RE, '')).length;
+}
+
+function padVisualEnd(str: string, width: number): string {
+  const diff = width - visualWidth(str);
+  return diff > 0 ? str + ' '.repeat(diff) : str;
+}
+
+function splitClusters(str: string): string[] {
+  return str.match(GRAPHEME_CLUSTER_RE) ?? [];
+}
+
+function wrapVisualText(text: string, maxWidth: number): string[] {
+  const cleaned = text.replace(/\r\n/g, '\n').trim();
+  if (!cleaned) return ['-'];
+
+  const outputLines: string[] = [];
+  const rawParagraphs = cleaned.split('\n');
+
+  for (const para of rawParagraphs) {
+    const trimmed = para.trim();
+    if (!trimmed) continue;
+
+    const words = trimmed.split(/\s+/);
+    let currentLine = '';
+
+    for (const word of words) {
+      const candidate = currentLine ? `${currentLine} ${word}` : word;
+      if (visualWidth(candidate) <= maxWidth) {
+        currentLine = candidate;
+      } else {
+        if (currentLine) {
+          outputLines.push(currentLine);
+          currentLine = '';
+        }
+        if (visualWidth(word) <= maxWidth) {
+          currentLine = word;
+        } else {
+          // Wrap unspaced Thai/long tokens safely by grapheme cluster (keeping tone marks attached)
+          const clusters = splitClusters(word);
+          let chunk = '';
+          for (const cluster of clusters) {
+            if (visualWidth(chunk + cluster) > maxWidth) {
+              if (chunk) outputLines.push(chunk);
+              chunk = cluster;
+            } else {
+              chunk += cluster;
+            }
+          }
+          currentLine = chunk;
+        }
+      }
+    }
+
+    if (currentLine) {
+      outputLines.push(currentLine);
+    }
+  }
+
+  return outputLines.length > 0 ? outputLines : ['-'];
+}
+
+interface TableColumnSpec {
+  header: string;
+  width: number;
+}
+
+const TXT_TABLE_COLUMNS: TableColumnSpec[] = [
+  { header: 'วัน-เวลา', width: 15 },
+  { header: '1. สถานการณ์', width: 20 },
+  { header: '2. ความคิดอัตโนมัติ / อคติ', width: 24 },
+  { header: '3. ความรู้สึก (/10)', width: 16 },
+  { header: '4. อาการทางกาย', width: 16 },
+  { header: '5. พฤติกรรม / แรงกระตุ้น', width: 18 },
+  { header: '6. สะท้อนใจ / ถึงผู้บำบัด', width: 24 },
+];
+
+function buildTableDivider(char = '-'): string {
+  return `+${TXT_TABLE_COLUMNS.map((c) => char.repeat(c.width + 2)).join('+')}+`;
+}
+
+function renderTableRow(cells: string[]): string[] {
+  const wrappedCols = cells.map((cell, idx) =>
+    wrapVisualText(cell, TXT_TABLE_COLUMNS[idx].width)
+  );
+  const maxLines = Math.max(...wrappedCols.map((lines) => lines.length));
+  const rendered: string[] = [];
+
+  for (let lineIdx = 0; lineIdx < maxLines; lineIdx += 1) {
+    const lineCells = wrappedCols.map((lines, colIdx) =>
+      padVisualEnd(lines[lineIdx] ?? '', TXT_TABLE_COLUMNS[colIdx].width)
+    );
+    rendered.push(`| ${lineCells.join(' | ')} |`);
+  }
+  return rendered;
+}
+
 export function buildDiaryReportText(
-  period: DiaryPeriod,
-  selectedDate: string,
+  periodLabel: string,
+  startDate: string,
+  endDate: string,
   summary: PeriodSummaryStats
 ): string {
   const generatedAt = new Date().toLocaleString('th-TH', {
     dateStyle: 'long',
     timeStyle: 'short',
   });
-  const periodTitle =
-    period === 'daily'
-      ? `สรุป Thought Record Diary รายวัน (${selectedDate})`
-      : period === 'weekly'
-        ? 'สรุป Thought Record Diary รายสัปดาห์ (7 วันล่าสุด)'
-        : 'สรุป Thought Record Diary รายเดือน (30 วันล่าสุด)';
+  const normStart = startDate <= endDate ? startDate : endDate;
+  const normEnd = startDate <= endDate ? endDate : startDate;
+  const rangeLabel =
+    normStart === normEnd
+      ? formatThaiDayHeading(normStart)
+      : `${formatThaiDateShort(normStart)} ถึง ${formatThaiDateShort(normEnd)}`;
 
   const emotionLines =
     summary.topEmotions.length > 0
@@ -238,75 +414,142 @@ export function buildDiaryReportText(
           .join('\n')
       : '- ยังไม่มีข้อมูลอารมณ์ในช่วงเวลานี้';
 
-  const rowLines = summary.filtered
-    .map((entry, idx) => {
-      const dt = new Date(entry.createdAt).toLocaleString('th-TH', {
-        dateStyle: 'medium',
-        timeStyle: 'short',
+  const topDivider = buildTableDivider('=');
+  const rowDivider = buildTableDivider('-');
+  const headerLines = renderTableRow(TXT_TABLE_COLUMNS.map((c) => c.header));
+
+  const tableLines: string[] = [
+    topDivider,
+    ...headerLines,
+    topDivider,
+  ];
+
+  if (summary.filtered.length === 0) {
+    const emptyLine = 'ไม่มีบันทึกในช่วงวันที่เลือก';
+    const innerWidth =
+      TXT_TABLE_COLUMNS.reduce((acc, c) => acc + c.width + 3, 0) - 3;
+    tableLines.push(`| ${padVisualEnd(emptyLine, innerWidth)} |`);
+    tableLines.push(rowDivider);
+  } else {
+    let printedDirectSectionBanner = false;
+    const totalInnerWidth =
+      TXT_TABLE_COLUMNS.reduce((acc, c) => acc + c.width + 3, 0) - 3;
+
+    summary.filtered.forEach((entry, idx) => {
+      const isDirect = entry.entrySource === 'direct_thought_record';
+      if (isDirect && !printedDirectSectionBanner) {
+        printedDirectSectionBanner = true;
+        const bannerText = 'ส่วนท้ายแบบฟอร์ม: บันทึก Thought Record โดยตรงถึงผู้บำบัด';
+        tableLines.push(`| ${padVisualEnd(bannerText, totalInnerWidth)} |`);
+        tableLines.push(rowDivider);
+      }
+
+      const d = new Date(entry.createdAt);
+      const dateStr = d.toLocaleDateString('th-TH', {
+        day: '2-digit',
+        month: '2-digit',
+        year: '2-digit',
       });
-      const ems =
-        entry.cbt.emotions.length > 0
-          ? entry.cbt.emotions.map((e) => formatEmotionLabel(e)).join(', ')
-          : 'ยังไม่ระบุ';
-      const beliefSuffix =
+      const timeStr = d.toLocaleTimeString('th-TH', {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      const colDate = [
+        `#${idx + 1} ${dateStr}`,
+        `เวลา ${timeStr}`,
+        isDirect ? '[ตรงผู้บำบัด]' : '',
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      const colSituation = entry.cbt.situation || 'ยังไม่ระบุ';
+
+      const beliefLine =
         entry.cbt.thought_belief_percent !== null &&
         entry.cbt.thought_belief_percent !== undefined
-          ? ` (เชื่อ ${entry.cbt.thought_belief_percent}%)`
+          ? `(เชื่อ ${entry.cbt.thought_belief_percent}%)`
           : '';
-      const biasesText =
+      const biasLine =
         entry.cbt.cognitive_biases && entry.cbt.cognitive_biases.length > 0
-          ? entry.cbt.cognitive_biases.map((b) => b.name_th).join(', ')
+          ? `อคติ: ${entry.cbt.cognitive_biases
+              .map((b) => b.name_th.split('(')[0].trim())
+              .join(', ')}`
+          : '';
+      const colThoughts = [
+        entry.cbt.automatic_thoughts || 'ยังไม่ระบุ',
+        beliefLine,
+        biasLine,
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      const colEmotions =
+        entry.cbt.emotions.length > 0
+          ? entry.cbt.emotions.map((e) => formatEmotionLabel(e)).join('\n')
           : 'ยังไม่ระบุ';
-      const sourceTag =
-        entry.entrySource === 'direct_thought_record' ? ' [บันทึก Thought Record โดยตรง]' : '';
-      const therapistNoteText =
-        entry.noteForTherapist || entry.cbt.gentle_next_step || 'ยังไม่ระบุ';
-      return [
-        `[${idx + 1}] วันที่: ${dt}${sourceTag}`,
-        `  สถานการณ์ / เรื่องที่เครียด: ${entry.cbt.situation || 'ยังไม่ระบุ'}`,
-        `  ความคิดอัตโนมัติ${beliefSuffix}: ${entry.cbt.automatic_thoughts || 'ยังไม่ระบุ'}`,
-        `  อคติทางความคิด: ${biasesText}`,
-        `  อารมณ์: ${ems}`,
-        `  อาการทางกาย: ${entry.cbt.physical_sensations || 'ยังไม่ระบุ'}`,
-        `  การกระตุ้น / พฤติกรรม: ${entry.cbt.behaviors_or_urges || 'ยังไม่ระบุ'}`,
-        `  มุมมองสมดุล / บันทึกถึงผู้บำบัด / ก้าวเล็กๆ: ${therapistNoteText}`,
-      ].join('\n');
-    })
-    .join('\n\n');
+
+      const colPhysical = entry.cbt.physical_sensations || 'ยังไม่ระบุ';
+      const colBehavior = entry.cbt.behaviors_or_urges || 'ยังไม่ระบุ';
+
+      const therapistNote = entry.noteForTherapist || entry.cbt.gentle_next_step || '';
+      const empathicText = entry.cbt.empathic_reflection || '';
+      const colReflectionAndPlan = [
+        empathicText ? `สะท้อน: ${empathicText}` : '',
+        therapistNote ? `มุมมอง/ถึงผู้บำบัด: ${therapistNote}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n') || 'ยังไม่ระบุ';
+
+      tableLines.push(
+        ...renderTableRow([
+          colDate,
+          colSituation,
+          colThoughts,
+          colEmotions,
+          colPhysical,
+          colBehavior,
+          colReflectionAndPlan,
+        ])
+      );
+      tableLines.push(rowDivider);
+    });
+  }
 
   return [
-    '====================================================',
-    'KitArRai (คิดอะไร) — Thought Record Diary Report',
+    '====================================================================================',
+    'KitArRai (คิดอะไร) — ตาราง Thought Record Diary',
     'ลิขสิทธิ์จาก KitArRai-You (© KitArRai-You)',
-    periodTitle,
+    `รูปแบบตาราง: ${periodLabel}`,
+    `ช่วงวันที่: ${rangeLabel}`,
     `วันที่จัดทำรายงาน: ${generatedAt}`,
-    `จำนวนบันทึกทั้งหมดในช่วงเวลานี้: ${summary.filtered.length} รายการ`,
-    'หมายเหตุสำคัญ: เอกสารนี้สรุปจากบันทึกสะท้อนความคิดของผู้ใช้บนเครื่องตนเอง',
-    'เพื่อใช้เป็นข้อมูลประกอบการพูดคุยกับแพทย์ นักจิตวิทยา หรือผู้ช่วยเหลือ (ไม่ใช่การวินิจฉัยโรค)',
-    '====================================================',
+    `สรุปจำนวน: ${summary.uniqueDaysCount} วันที่มีบันทึก | ${summary.filtered.length} รายการ`,
+    'หมายเหตุ: เอกสารนี้จัดทำโดยผู้ใช้เพื่อช่วยเรียบเรียงความคิดประกอบการดูแลสุขภาพใจ (ไม่ใช่เวชระเบียน)',
+    '====================================================================================',
     '',
-    '1. ภาพรวมอารมณ์ที่พบบ่อยในช่วงเวลานี้:',
+    'ภาพรวมอารมณ์ที่พบในช่วงวันที่เลือก:',
     emotionLines,
     '',
-    '2. รายละเอียด Thought Record Diary ตามลำดับเวลา:',
-    rowLines || 'ยังไม่มีบันทึกในช่วงเวลานี้',
+    'ตารางบันทึก Thought Record รวมทุกวันที่บันทึก:',
+    ...tableLines,
     '',
-    '====================================================',
-    '© KitArRai-You · ลิขสิทธิ์จาก KitArRai-You',
+    '© KitArRai-You · สงวนลิขสิทธิ์จาก KitArRai-You',
   ].join('\n');
 }
 
 export function downloadDiaryReport(
-  period: DiaryPeriod,
-  selectedDate: string,
+  periodLabel: string,
+  startDate: string,
+  endDate: string,
   summary: PeriodSummaryStats
 ): void {
-  const content = buildDiaryReportText(period, selectedDate, summary);
+  const normStart = startDate <= endDate ? startDate : endDate;
+  const normEnd = startDate <= endDate ? endDate : startDate;
+  const content = buildDiaryReportText(periodLabel, normStart, normEnd, summary);
   const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `kitarrai-thought-record-${period}-${selectedDate}.txt`;
+  a.download = `kitarrai-diary-table-${normStart}_to_${normEnd}.txt`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -324,16 +567,32 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
   onRequestGoogleSignIn,
   onTokenExpired,
 }) => {
-  const latestDay = useMemo(() => {
-    if (entries.length === 0) return new Date().toISOString().slice(0, 10);
-    let newest = entries[0].createdAt;
-    for (const e of entries) {
-      if (e.createdAt > newest) newest = e.createdAt;
+  const { earliestDay, latestDay, todayKey } = useMemo(() => {
+    const today = toLocalDateKey(new Date());
+    if (entries.length === 0) {
+      return { earliestDay: today, latestDay: today, todayKey: today };
     }
-    return newest.slice(0, 10);
+    let minDay = toLocalDateKey(entries[0].createdAt);
+    let maxDay = minDay;
+    for (const e of entries) {
+      const k = toLocalDateKey(e.createdAt);
+      if (k < minDay) minDay = k;
+      if (k > maxDay) maxDay = k;
+    }
+    return { earliestDay: minDay, latestDay: maxDay, todayKey: today };
   }, [entries]);
-  const [period, setPeriod] = useState<DiaryPeriod>('daily');
-  const [selectedDate, setSelectedDate] = useState<string>(latestDay);
+
+  const defaultEnd = entries.length > 0 ? latestDay : todayKey;
+
+  const [period, setPeriod] = useState<DiaryPeriod>('weekly');
+  const [startDate, setStartDate] = useState<string>(() => addDaysToKey(defaultEnd, -6));
+  const [endDate, setEndDate] = useState<string>(() => defaultEnd);
+  const [selectedMonth, setSelectedMonth] = useState<string>(() => defaultEnd.slice(0, 7));
+
+  // Export .TXT modal state (lets user pick any date range specifically for .TXT table export)
+  const [showTxtExportModal, setShowTxtExportModal] = useState(false);
+  const [exportStartDate, setExportStartDate] = useState<string>(startDate);
+  const [exportEndDate, setExportEndDate] = useState<string>(endDate);
 
   // Explicit Gmail export confirmation modal state
   const [showGmailModal, setShowGmailModal] = useState(false);
@@ -343,25 +602,76 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
   const [gmailError, setGmailError] = useState<string | null>(null);
   const [gmailSuccessMsg, setGmailSuccessMsg] = useState<string | null>(null);
 
+  const applyPeriodMode = (nextPeriod: DiaryPeriod) => {
+    setPeriod(nextPeriod);
+    if (nextPeriod === 'weekly') {
+      const anchor = entries.length > 0 ? latestDay : todayKey;
+      setStartDate(addDaysToKey(anchor, -6));
+      setEndDate(anchor);
+    } else {
+      const ym = selectedMonth || defaultEnd.slice(0, 7);
+      const bounds = getMonthBounds(ym);
+      setSelectedMonth(ym);
+      setStartDate(bounds.start);
+      setEndDate(bounds.end);
+    }
+  };
+
+  const stepWeek = (deltaWeeks: number) => {
+    setPeriod('weekly');
+    const nextEnd = addDaysToKey(endDate, deltaWeeks * 7);
+    setEndDate(nextEnd);
+    setStartDate(addDaysToKey(nextEnd, -6));
+  };
+
+  const handleSelectMonth = (ym: string) => {
+    if (!ym) return;
+    setPeriod('monthly');
+    setSelectedMonth(ym);
+    const bounds = getMonthBounds(ym);
+    setStartDate(bounds.start);
+    setEndDate(bounds.end);
+  };
+
   const summary = useMemo(
-    () => summarizeDiaryPeriod(entries, period, selectedDate),
-    [entries, period, selectedDate]
+    () => summarizeDateRange(entries, startDate, endDate),
+    [entries, startDate, endDate]
   );
+
+  const normStart = startDate <= endDate ? startDate : endDate;
+  const normEnd = startDate <= endDate ? endDate : startDate;
+
+  const activePeriodLabel =
+    period === 'weekly'
+      ? 'ตารางรายสัปดาห์ (7 วัน)'
+      : `ตารางรายเดือน (${formatThaiMonthLabel(selectedMonth)})`;
 
   const reportBodyText = useMemo(
-    () => buildDiaryReportText(period, selectedDate, summary),
-    [period, selectedDate, summary]
+    () => buildDiaryReportText(activePeriodLabel, normStart, normEnd, summary),
+    [activePeriodLabel, normStart, normEnd, summary]
   );
 
+  const exportSummary = useMemo(
+    () => summarizeDateRange(entries, exportStartDate, exportEndDate),
+    [entries, exportStartDate, exportEndDate]
+  );
+
+  const exportPreviewText = useMemo(() => {
+    const eStart = exportStartDate <= exportEndDate ? exportStartDate : exportEndDate;
+    const eEnd = exportStartDate <= exportEndDate ? exportEndDate : exportStartDate;
+    return buildDiaryReportText('ตารางรวมตามช่วงวันที่เลือก', eStart, eEnd, exportSummary);
+  }, [exportStartDate, exportEndDate, exportSummary]);
+
+  const openTxtExportModal = () => {
+    setExportStartDate(normStart);
+    setExportEndDate(normEnd);
+    setShowTxtExportModal(true);
+  };
+
   const openGmailConfirmModal = () => {
-    const periodTag =
-      period === 'daily'
-        ? `รายวัน (${selectedDate})`
-        : period === 'weekly'
-          ? 'รายสัปดาห์ (7 วันล่าสุด)'
-          : 'รายเดือน (30 วันล่าสุด)';
+    const rangeTag = `${formatThaiDateShort(normStart)} – ${formatThaiDateShort(normEnd)}`;
     setRecipientEmail(googleUser?.email || '');
-    setEmailSubject(`KitArRai (คิดอะไร) — สรุป Thought Record Diary ${periodTag}`);
+    setEmailSubject(`KitArRai (คิดอะไร) — ตาราง Thought Record Diary (${rangeTag})`);
     setGmailError(null);
     setGmailSuccessMsg(null);
     setShowGmailModal(true);
@@ -374,10 +684,10 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
     try {
       await sendGmailDiaryReport({
         to: recipientEmail,
-        subject: emailSubject.trim() || 'KitArRai (คิดอะไร) — สรุป Thought Record Diary',
+        subject: emailSubject.trim() || 'KitArRai (คิดอะไร) — ตาราง Thought Record Diary',
         bodyText: reportBodyText,
       });
-      setGmailSuccessMsg(`ส่งสรุป Thought Record Diary ไปยัง ${recipientEmail.trim()} ผ่าน Gmail เรียบร้อยแล้ว`);
+      setGmailSuccessMsg(`ส่งตาราง Thought Record Diary ไปยัง ${recipientEmail.trim()} ผ่าน Gmail เรียบร้อยแล้ว`);
       setShowGmailModal(false);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการส่งอีเมล';
@@ -400,7 +710,7 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
           ยังไม่มีบันทึกใน Thought Record Diary
         </h2>
         <p className="mt-1.5 text-sm text-[#4A5873]">
-          บันทึกเรื่องที่คิดเพื่อสรุปรายวัน สัปดาห์ และเดือนสำหรับส่งต่อให้ผู้เชี่ยวชาญ
+          บันทึกเรื่องที่คิดเพื่อรวมเป็นตารางรายสัปดาห์หรือรายเดือนสำหรับส่งต่อให้ผู้เชี่ยวชาญ
         </p>
         <button
           type="button"
@@ -421,25 +731,24 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
           <div>
             <div className="flex items-center gap-2 text-xs font-medium text-[#3B5BDB]">
               <BookOpen className="h-4 w-4" />
-              <span>Thought Record Diary (เข้ารหัส AES-GCM)</span>
+              <span>Thought Record Diary (เข้ารหัสบนเครื่อง)</span>
             </div>
             <h2 className="font-play mt-1 text-2xl font-bold text-[#162033]">
-              สรุป Thought Record สำหรับผู้เชี่ยวชาญ
+              ตาราง Thought Record สำหรับผู้เชี่ยวชาญ
             </h2>
             <p className="mt-1 text-sm text-[#4A5873]">
-              ดูสรุปรายวัน/สัปดาห์/เดือน และส่งออกเป็นไฟล์หรือ Gmail
+              รวมบันทึกเป็นตารางรายสัปดาห์ รายเดือน หรือตามช่วงวันที่ที่เลือก
             </p>
           </div>
 
           <div className="no-print flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => downloadDiaryReport(period, selectedDate, summary)}
-              disabled={summary.filtered.length === 0}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#3B5BDB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#2F4AC2] disabled:cursor-not-allowed disabled:bg-[#B4C0DB]"
+              onClick={openTxtExportModal}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#3B5BDB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#2F4AC2]"
             >
               <FileText className="h-4 w-4" />
-              ส่งออกรายงาน {period === 'daily' ? 'รายวัน' : period === 'weekly' ? 'รายสัปดาห์' : 'รายเดือน'} (.TXT)
+              ส่งออกตาราง (.TXT)
             </button>
             <button
               type="button"
@@ -448,7 +757,7 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
               className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#3B5BDB]/30 bg-[#EEF4FF] px-4 py-2 text-xs font-semibold text-[#2B4ACB] hover:bg-[#E0E7FF] disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Mail className="h-4 w-4" />
-              ส่งสรุปเข้า Gmail
+              ส่งตารางเข้า Gmail
             </button>
             <button
               type="button"
@@ -457,7 +766,7 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
               className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-4 py-2 text-xs font-medium text-[#162033] hover:bg-[#EEF4FF] disabled:opacity-50"
             >
               <Printer className="h-4 w-4 text-[#3B5BDB]" />
-              พิมพ์ / บันทึก PDF
+              พิมพ์ / PDF
             </button>
           </div>
         </div>
@@ -479,15 +788,15 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
           </div>
         )}
 
-        {/* Interactive Period Switcher + Date Picker */}
+        {/* Weekly / Monthly Table Switcher ONLY */}
         <div className="no-print mt-5 flex flex-col gap-3 border-t border-[#E8EDF7] pt-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-1 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] p-1">
-            {(['daily', 'weekly', 'monthly'] as DiaryPeriod[]).map((key) => (
+            {(['weekly', 'monthly'] as DiaryPeriod[]).map((key) => (
               <button
                 key={key}
                 type="button"
-                onClick={() => setPeriod(key)}
-                className={`min-h-[38px] rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                onClick={() => applyPeriodMode(key)}
+                className={`min-h-[36px] rounded-lg px-4 py-1.5 text-xs font-medium transition-colors ${
                   period === key
                     ? 'bg-[#3B5BDB] text-white'
                     : 'text-[#4A5873] hover:text-[#162033]'
@@ -498,26 +807,73 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
             ))}
           </div>
 
-          {period === 'daily' && (
-            <label className="inline-flex items-center gap-2 text-xs text-[#4A5873]">
-              <Calendar className="h-4 w-4 text-[#3B5BDB]" />
-              <span>เลือกวันที่:</span>
+          {period === 'weekly' ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => stepWeek(-1)}
+                className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#DCE4F2] bg-white px-2.5 text-xs font-medium text-[#334155] hover:bg-[#EEF4FF]"
+                aria-label="สัปดาห์ก่อนหน้า"
+              >
+                <ChevronLeft className="h-4 w-4" />
+                7 วันก่อน
+              </button>
+              <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#EEF4FF] px-3 py-1.5 text-xs font-semibold text-[#2B4ACB] tabular-nums">
+                <Calendar className="h-3.5 w-3.5" />
+                {formatThaiDateShort(normStart)} – {formatThaiDateShort(normEnd)}
+              </span>
+              <button
+                type="button"
+                onClick={() => stepWeek(1)}
+                className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#DCE4F2] bg-white px-2.5 text-xs font-medium text-[#334155] hover:bg-[#EEF4FF]"
+                aria-label="สัปดาห์ถัดไป"
+              >
+                ถัดไป
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => handleSelectMonth(shiftYearMonth(selectedMonth, -1))}
+                className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-[#DCE4F2] bg-white text-[#334155] hover:bg-[#EEF4FF]"
+                aria-label="เดือนก่อนหน้า"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
               <input
-                type="date"
-                value={selectedDate}
-                onChange={(e) => setSelectedDate(e.target.value)}
-                className="min-h-[38px] rounded-lg border border-[#DCE4F2] bg-white px-2.5 text-xs text-[#162033]"
+                type="month"
+                value={selectedMonth}
+                onChange={(e) => handleSelectMonth(e.target.value)}
+                className="min-h-[36px] rounded-lg border border-[#DCE4F2] bg-white px-2.5 text-xs font-medium text-[#162033]"
               />
-            </label>
+              <button
+                type="button"
+                onClick={() => handleSelectMonth(shiftYearMonth(selectedMonth, 1))}
+                className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-[#DCE4F2] bg-white text-[#334155] hover:bg-[#EEF4FF]"
+                aria-label="เดือนถัดไป"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
           )}
+        </div>
+
+        {/* Print-only Date Range Header */}
+        <div className="hidden print-only mt-3 text-xs text-[#4A5873]">
+          ช่วงวันที่: {formatThaiDateShort(normStart)} – {formatThaiDateShort(normEnd)} ({activePeriodLabel})
         </div>
 
         {/* Aggregated Insights Overview */}
         <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div className="rounded-2xl bg-[#EEF4FF] p-4">
-            <div className="text-xs font-semibold text-[#2B4ACB]">จำนวนบันทึกในช่วงนี้</div>
+            <div className="text-xs font-semibold text-[#2B4ACB]">บันทึกในช่วงนี้</div>
             <div className="font-play mt-1 text-2xl font-bold text-[#162033] tabular-nums">
               {summary.filtered.length} <span className="text-sm font-normal text-[#4A5873]">รายการ</span>
+            </div>
+            <div className="mt-0.5 text-[11px] text-[#4A5873] tabular-nums">
+              รวม {summary.uniqueDaysCount} วันที่มีการบันทึก
             </div>
           </div>
 
@@ -556,23 +912,24 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
         </div>
       </section>
 
-      {/* Structured Thought Record Diary Table */}
+      {/* Weekly / Monthly Thought Record Diary Table (Original Daily Form Columns) */}
       {summary.filtered.length === 0 ? (
         <div className="rounded-3xl border border-[#DCE4F2] bg-white p-6 text-center text-sm text-[#4A5873]">
-          ไม่พบบันทึกในวันที่เลือก ({selectedDate}) — ลองเปลี่ยนเป็นดูแบบรายสัปดาห์หรือรายเดือนด้านบน
+          ไม่พบบันทึกใน{period === 'weekly' ? 'สัปดาห์นี้' : 'เดือนนี้'} ({formatThaiDateShort(normStart)} – {formatThaiDateShort(normEnd)}) — ลองเลื่อนสัปดาห์/เดือนด้านบน
         </div>
       ) : (
         <div className="space-y-4">
           <div className="overflow-x-auto rounded-3xl border border-[#DCE4F2] bg-white shadow-sm">
-            <table className="w-full min-w-[760px] text-left text-xs">
+            <table className="w-full min-w-[900px] text-left text-xs">
               <thead className="border-b border-[#E8EDF7] bg-[#F8FAFD] text-[#4A5873]">
                 <tr>
                   <th className="px-4 py-3.5 font-semibold">วัน-เวลา</th>
-                  <th className="px-4 py-3.5 font-semibold">สถานการณ์ / เรื่องที่เครียด</th>
-                  <th className="px-4 py-3.5 font-semibold">ความคิดอัตโนมัติ</th>
-                  <th className="px-4 py-3.5 font-semibold">อารมณ์ (/10)</th>
-                  <th className="px-4 py-3.5 font-semibold">ร่างกาย & พฤติกรรม</th>
-                  <th className="px-4 py-3.5 font-semibold">มุมมองสมดุล / ถึงผู้บำบัด</th>
+                  <th className="px-4 py-3.5 font-semibold">1. สถานการณ์</th>
+                  <th className="px-4 py-3.5 font-semibold">2. ความคิดอัตโนมัติ / อคติ</th>
+                  <th className="px-4 py-3.5 font-semibold">3. ความรู้สึก (/10)</th>
+                  <th className="px-4 py-3.5 font-semibold">4. อาการทางกาย</th>
+                  <th className="px-4 py-3.5 font-semibold">5. พฤติกรรม / แรงกระตุ้น</th>
+                  <th className="px-4 py-3.5 font-semibold">6. สะท้อนใจ / ถึงผู้บำบัด</th>
                   <th className="no-print px-4 py-3.5 text-right font-semibold">จัดการ</th>
                 </tr>
               </thead>
@@ -584,6 +941,8 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
                   });
                   const isDirect = entry.entrySource === 'direct_thought_record';
                   const therapistNote = entry.noteForTherapist || entry.cbt.gentle_next_step;
+                  const empathicText = entry.cbt.empathic_reflection;
+
                   return (
                     <tr
                       key={entry.id}
@@ -600,10 +959,10 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
                           </div>
                         )}
                       </td>
-                      <td className="px-4 py-3.5 max-w-[180px] leading-relaxed">
+                      <td className="px-4 py-3.5 max-w-[160px] leading-relaxed">
                         {entry.cbt.situation || <span className="text-[#94A3B8]">ยังไม่ระบุ</span>}
                       </td>
-                      <td className="px-4 py-3.5 max-w-[200px] leading-relaxed">
+                      <td className="px-4 py-3.5 max-w-[190px] leading-relaxed">
                         <div>
                           {entry.cbt.automatic_thoughts || (
                             <span className="text-[#94A3B8]">ยังไม่ระบุ</span>
@@ -617,7 +976,7 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
                           )}
                         {entry.cbt.cognitive_biases && entry.cbt.cognitive_biases.length > 0 && (
                           <div className="mt-1 text-[11px] font-medium text-[#BE123C]">
-                            เลนส์ความคิด:{' '}
+                            อคติ:{' '}
                             {entry.cbt.cognitive_biases
                               .map((b) => b.name_th.split('(')[0].trim())
                               .join(', ')}
@@ -633,20 +992,27 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
                           <span className="text-[#94A3B8]">ยังไม่ระบุ</span>
                         )}
                       </td>
-                      <td className="px-4 py-3.5 max-w-[180px] leading-relaxed text-[#4A5873]">
-                        <div>
-                          {entry.cbt.physical_sensations || (
-                            <span className="text-[#94A3B8]">ยังไม่ระบุอาการทางกาย</span>
-                          )}
-                        </div>
-                        <div className="mt-1 text-[#162033]">
-                          {entry.cbt.behaviors_or_urges || (
-                            <span className="text-[#94A3B8]">ยังไม่ระบุพฤติกรรม</span>
-                          )}
-                        </div>
+                      <td className="px-4 py-3.5 max-w-[140px] leading-relaxed text-[#4A5873]">
+                        {entry.cbt.physical_sensations || (
+                          <span className="text-[#94A3B8]">ยังไม่ระบุ</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3.5 max-w-[150px] leading-relaxed text-[#162033]">
+                        {entry.cbt.behaviors_or_urges || (
+                          <span className="text-[#94A3B8]">ยังไม่ระบุ</span>
+                        )}
                       </td>
                       <td className="px-4 py-3.5 max-w-[190px] leading-relaxed text-[#162033]">
-                        {therapistNote || <span className="text-[#94A3B8]">ยังไม่ระบุ</span>}
+                        {empathicText && (
+                          <div className="text-[#4A5873]">{empathicText}</div>
+                        )}
+                        {therapistNote ? (
+                          <div className={empathicText ? 'mt-1 font-medium text-[#162033]' : ''}>
+                            {therapistNote}
+                          </div>
+                        ) : (
+                          !empathicText && <span className="text-[#94A3B8]">ยังไม่ระบุ</span>
+                        )}
                       </td>
                       <td className="no-print px-4 py-3.5 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5">
@@ -682,6 +1048,151 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
         </div>
       )}
 
+      {/* Export .TXT Table Modal with Date Range Picker */}
+      {showTxtExportModal && (
+        <div
+          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="txt-export-title"
+        >
+          <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-3xl border border-[#DCE4F2] bg-white p-6 shadow-xl">
+            <div className="flex items-start justify-between gap-4">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#EEF4FF] text-[#3B5BDB]">
+                  <FileText className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 id="txt-export-title" className="font-play text-lg font-bold text-[#162033]">
+                    ส่งออกตาราง Thought Record (.TXT)
+                  </h3>
+                  <p className="text-xs text-[#4A5873]">
+                    เลือกช่วงวันที่ที่ต้องการรวมเป็นตารางทุกวันที่บันทึก
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowTxtExportModal(false)}
+                className="rounded-lg p-1.5 text-[#64748B] hover:bg-[#F1F5F9]"
+                aria-label="ปิดหน้าต่าง"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* Quick Presets */}
+            <div className="mt-4 flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setExportStartDate(normStart);
+                  setExportEndDate(normEnd);
+                }}
+                className="rounded-lg border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-1.5 text-xs font-medium text-[#334155] hover:bg-[#EEF4FF]"
+              >
+                ช่วงที่แสดงอยู่
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const end = latestDay > todayKey ? latestDay : todayKey;
+                  setExportStartDate(addDaysToKey(end, -6));
+                  setExportEndDate(end);
+                }}
+                className="rounded-lg border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-1.5 text-xs font-medium text-[#334155] hover:bg-[#EEF4FF]"
+              >
+                7 วันล่าสุด (รายสัปดาห์)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const bounds = getMonthBounds(defaultEnd.slice(0, 7));
+                  setExportStartDate(bounds.start);
+                  setExportEndDate(bounds.end);
+                }}
+                className="rounded-lg border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-1.5 text-xs font-medium text-[#334155] hover:bg-[#EEF4FF]"
+              >
+                เดือนนี้ (รายเดือน)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setExportStartDate(earliestDay);
+                  setExportEndDate(latestDay);
+                }}
+                className="rounded-lg border border-[#3B5BDB]/30 bg-[#EEF4FF] px-3 py-1.5 text-xs font-semibold text-[#2B4ACB] hover:bg-[#E0E7FF]"
+              >
+                ทุกวันที่บันทึก ({entries.length} รายการ)
+              </button>
+            </div>
+
+            {/* Date Range Inputs */}
+            <div className="mt-3 grid grid-cols-1 gap-3 rounded-2xl border border-[#E8EDF7] bg-[#F8FAFD] p-3.5 sm:grid-cols-2">
+              <label className="block text-xs font-semibold text-[#162033]">
+                ตั้งแต่วันที่
+                <input
+                  type="date"
+                  value={exportStartDate}
+                  onChange={(e) => setExportStartDate(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-[#DCE4F2] bg-white px-3 py-2 text-xs text-[#162033]"
+                />
+              </label>
+              <label className="block text-xs font-semibold text-[#162033]">
+                ถึงวันที่
+                <input
+                  type="date"
+                  value={exportEndDate}
+                  onChange={(e) => setExportEndDate(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-[#DCE4F2] bg-white px-3 py-2 text-xs text-[#162033]"
+                />
+              </label>
+            </div>
+
+            <div className="mt-3 flex items-center justify-between text-xs text-[#4A5873] tabular-nums">
+              <span>
+                ช่วงที่จะส่งออก: <strong className="text-[#162033]">{formatThaiDateShort(exportStartDate <= exportEndDate ? exportStartDate : exportEndDate)} – {formatThaiDateShort(exportStartDate <= exportEndDate ? exportEndDate : exportStartDate)}</strong>
+              </span>
+              <span className="font-semibold text-[#3B5BDB]">
+                {exportSummary.uniqueDaysCount} วัน · {exportSummary.filtered.length} รายการ
+              </span>
+            </div>
+
+            {/* Live Table Preview */}
+            <pre className="mt-2.5 max-h-64 overflow-auto whitespace-pre rounded-2xl border border-[#E2E8F5] bg-[#0F172A] p-3.5 font-mono text-[11px] leading-relaxed text-[#E2E8F0]">
+              {exportPreviewText}
+            </pre>
+
+            <div className="mt-4 flex flex-col-reverse gap-2.5 border-t border-[#E8EDF7] pt-4 sm:flex-row sm:items-center sm:justify-end">
+              <button
+                type="button"
+                onClick={() => setShowTxtExportModal(false)}
+                className="min-h-[44px] rounded-xl border border-[#DCE4F2] bg-white px-4 py-2 text-xs font-medium text-[#334155] hover:bg-[#F8FAFD]"
+              >
+                ปิด
+              </button>
+              <button
+                type="button"
+                disabled={exportSummary.filtered.length === 0}
+                onClick={() => {
+                  downloadDiaryReport(
+                    'ตารางรวมตามช่วงวันที่เลือก',
+                    exportStartDate,
+                    exportEndDate,
+                    exportSummary
+                  );
+                  setShowTxtExportModal(false);
+                }}
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#3B5BDB] px-5 py-2 text-xs font-semibold text-white hover:bg-[#2F4AC2] disabled:cursor-not-allowed disabled:bg-[#B4C0DB]"
+              >
+                <Download className="h-4 w-4" />
+                ดาวน์โหลดตาราง .TXT ({exportSummary.filtered.length} รายการ)
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Explicit Confirmation Modal for Gmail Send */}
       {showGmailModal && (
         <div
@@ -698,10 +1209,10 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
                 </div>
                 <div>
                   <h3 id="gmail-confirm-title" className="font-play text-lg font-bold text-[#162033]">
-                    ส่งรายงานผ่าน Gmail
+                    ส่งตารางผ่าน Gmail
                   </h3>
                   <p className="text-xs text-[#4A5873]">
-                    ตรวจสอบอีเมลผู้รับและเนื้อหาก่อนส่ง
+                    ตรวจสอบอีเมลผู้รับและตารางที่จะส่ง
                   </p>
                 </div>
               </div>
@@ -779,7 +1290,7 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
                     ส่งจาก: {googleUser?.email || 'ยังไม่ได้ลงชื่อเข้าใช้'}
                   </span>
                 </div>
-                <pre className="mt-1.5 max-h-48 overflow-y-auto whitespace-pre-wrap rounded-xl border border-[#E2E8F5] bg-[#F8FAFD] p-3 font-sans text-xs leading-relaxed text-[#334155]">
+                <pre className="mt-1.5 max-h-48 overflow-auto whitespace-pre rounded-xl border border-[#E2E8F5] bg-[#F8FAFD] p-3 font-mono text-[11px] leading-relaxed text-[#334155]">
                   {reportBodyText}
                 </pre>
               </div>

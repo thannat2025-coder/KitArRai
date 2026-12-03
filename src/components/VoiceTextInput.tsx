@@ -495,19 +495,158 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
     );
   }
 
+  const showWarmVisual = !(safetyResult && safetyResult.level >= 2);
+
   return (
-    <div className="space-y-5">
-      <div className="rounded-3xl border border-[#DCE4F2] bg-white p-6 sm:p-8 shadow-sm">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 lg:items-start">
+      {/* Left 2/3: Warm Venting-Ready Visual + Voice/Text Input Card */}
+      <div className="lg:col-span-2 rounded-3xl border border-[#F3D9B8] bg-white p-6 sm:p-8 shadow-sm">
+        {/* Warm, Inviting Illustration: Ready to Listen to Talking, Venting & Deep Thoughts */}
+        {showWarmVisual && (
+          <div className="mb-6 overflow-hidden rounded-2xl border border-[#FCD9B6] bg-gradient-to-br from-[#FFF4E6] via-[#FFE8D1] to-[#EEF4FF] p-4 sm:p-5">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="max-w-md space-y-1.5">
+                <div className="inline-flex items-center gap-1.5 rounded-lg bg-white/85 px-2.5 py-1 text-[11px] font-semibold text-[#B45309] shadow-2xs">
+                  <Sparkles className="h-3.5 w-3.5 text-[#C2410C]" />
+                  <span>พร้อมรับฟังทุกคำพูด คำบ่น และเรื่องที่วนในหัว</span>
+                </div>
+                <h2 className="font-play text-xl sm:text-2xl font-bold leading-snug text-[#1E1B18]">
+                  ตอนนี้คุณกำลังคิดอะไร เครียดอะไร บ่นกับเราได้นะ
+                </h2>
+                <p className="text-xs sm:text-sm leading-relaxed text-[#573B26]">
+                  ไม่ต้องเรียบเรียงให้สวยหรือเกรงใจใคร ระบายออกมาได้ทั้งเสียงพูดและตัวหนังสือ พื้นที่ตรงนี้เปิดรับฟังคุณอย่างปลอดภัย
+                </p>
+              </div>
+
+              {/* Expressive SVG: Thought clouds & soundwaves flowing gently into a warm listening halo */}
+              <div className="shrink-0 self-center sm:self-auto">
+                <svg
+                  viewBox="0 0 240 148"
+                  className="h-32 w-52 sm:h-36 sm:w-56"
+                  role="img"
+                  aria-label="ภาพประกอบแสดงพื้นที่อบอุ่นที่พร้อมรับฟังการพูด บ่น และความคิดของคุณ"
+                >
+                  <defs>
+                    <radialGradient id="warmListenerGlow" cx="72%" cy="48%" r="48%">
+                      <stop offset="0%" stopColor="#FDBA74" stopOpacity="0.65" />
+                      <stop offset="55%" stopColor="#FED7AA" stopOpacity="0.32" />
+                      <stop offset="100%" stopColor="#FFF4E6" stopOpacity="0" />
+                    </radialGradient>
+                    <linearGradient id="warmCardSun" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0%" stopColor="#FB923C" />
+                      <stop offset="100%" stopColor="#EA580C" />
+                    </linearGradient>
+                    <linearGradient id="thoughtMist" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.95" />
+                      <stop offset="100%" stopColor="#E0E7FF" stopOpacity="0.9" />
+                    </linearGradient>
+                  </defs>
+
+                  {/* Soft warm backdrop */}
+                  <rect x="4" y="4" width="232" height="140" rx="20" fill="#FFF9F2" stroke="#FCD9B6" strokeWidth="1.5" />
+                  <circle cx="168" cy="74" r="62" fill="url(#warmListenerGlow)" />
+
+                  {/* Tangled thought cloud on the left gently releasing */}
+                  <path
+                    d="M36 62 C30 62 25 57 25 51 C25 45 30 40 36 40 C38 33 45 28 53 28 C62 28 69 34 71 42 C77 42 82 47 82 53 C82 59 77 64 71 64 L36 64 Z"
+                    fill="url(#thoughtMist)"
+                    stroke="#93A8D8"
+                    strokeWidth="1.5"
+                  />
+                  {/* Swirling overthinking line inside thought cloud */}
+                  <path
+                    d="M38 50 C41 43 49 43 48 50 C47 56 56 56 58 48 C59 42 67 43 68 50"
+                    fill="none"
+                    stroke="#4338CA"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                  />
+
+                  {/* Thought dots leading from person silhouette */}
+                  <circle cx="42" cy="76" r="3.5" fill="#C7D4F4" />
+                  <circle cx="46" cy="86" r="2.3" fill="#C7D4F4" />
+
+                  {/* Calm person speaking / venting profile */}
+                  <path
+                    d="M28 134 C28 112 40 100 56 100 C72 100 84 112 84 134 Z"
+                    fill="#3B5BDB"
+                    opacity="0.9"
+                  />
+                  <circle cx="56" cy="84" r="14" fill="#FDBA74" stroke="#C2410C" strokeWidth="1.4" />
+                  <path
+                    d="M44 82 C45 73 53 69 61 71 C67 72 70 77 69 83 C64 78 52 78 44 82 Z"
+                    fill="#451A03"
+                  />
+
+                  {/* Expressive warm speech bubbles & voice waves flowing freely */}
+                  <path
+                    d="M84 82 C96 76 105 78 114 82"
+                    fill="none"
+                    stroke="#EA580C"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M86 92 C98 90 108 92 117 97"
+                    fill="none"
+                    stroke="#F59E0B"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeDasharray="3 4"
+                  />
+
+                  {/* Warm floating voice/venting bubble */}
+                  <rect x="96" y="42" width="54" height="28" rx="12" fill="#FFFBEB" stroke="#F59E0B" strokeWidth="1.6" />
+                  <path d="M104 70 L98 78 L113 70 Z" fill="#FFFBEB" stroke="#F59E0B" strokeWidth="1.4" />
+                  <line x1="108" y1="53" x2="108" y2="59" stroke="#D97706" strokeWidth="2.4" strokeLinecap="round" />
+                  <line x1="115" y1="49" x2="115" y2="63" stroke="#EA580C" strokeWidth="2.4" strokeLinecap="round" />
+                  <line x1="122" y1="51" x2="122" y2="61" stroke="#D97706" strokeWidth="2.4" strokeLinecap="round" />
+                  <line x1="129" y1="48" x2="129" y2="64" stroke="#EA580C" strokeWidth="2.4" strokeLinecap="round" />
+                  <line x1="136" y1="53" x2="136" y2="59" stroke="#D97706" strokeWidth="2.4" strokeLinecap="round" />
+
+                  {/* Receptive listening arc & warm heart-core */}
+                  <path
+                    d="M150 52 C142 64 142 84 150 96"
+                    fill="none"
+                    stroke="#FB923C"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M159 44 C149 60 149 88 159 104"
+                    fill="none"
+                    stroke="#FDBA74"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                  />
+                  <circle cx="186" cy="74" r="24" fill="url(#warmCardSun)" opacity="0.94" />
+                  {/* Warm open-ear / caring resonance motif inside core */}
+                  <path
+                    d="M186 84 C186 84 175 77 175 70 C175 66 178 63 182 63 C184 63 185.5 64.5 186 66 C186.5 64.5 188 63 190 63 C194 63 197 66 197 70 C197 77 186 84 186 84 Z"
+                    fill="#FFFFFF"
+                  />
+                  <circle cx="206" cy="44" r="3" fill="#F59E0B" opacity="0.7" />
+                  <circle cx="215" cy="98" r="2.5" fill="#EA580C" opacity="0.6" />
+                </svg>
+              </div>
+            </div>
+          </div>
+        )}
+
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <div className="flex items-center gap-2 text-xs font-medium text-[#3B5BDB]">
-              <Sparkles className="h-4 w-4 text-[#D97706]" />
-              <span>KitArRai · พื้นที่คิดและเรียบเรียงใจอย่างปลอดภัย</span>
-            </div>
-            <h2 className="font-play mt-1.5 text-2xl font-bold text-[#162033]">
-              ตอนนี้คุณกำลังคิดอะไร เครียดอะไร บ่นกับเราได้นะ
-            </h2>
-            <p className="mt-1 text-sm text-[#4A5873]">
+            {!showWarmVisual && (
+              <>
+                <div className="flex items-center gap-2 text-xs font-medium text-[#3B5BDB]">
+                  <Sparkles className="h-4 w-4 text-[#D97706]" />
+                  <span>KitArRai · พื้นที่คิดและเรียบเรียงใจอย่างปลอดภัย</span>
+                </div>
+                <h2 className="font-play mt-1.5 text-2xl font-bold text-[#162033]">
+                  ตอนนี้คุณกำลังคิดอะไร เครียดอะไร บ่นกับเราได้นะ
+                </h2>
+              </>
+            )}
+            <p className="text-xs sm:text-sm text-[#4A5873]">
               เล่าออกมาได้เลยทั้งเสียงและข้อความ เราจะช่วยจัดระบบความคิดให้ และสรุปเป็นบันทึกประจำวันให้คุณไว้ดูหรือส่งต่อให้ผู้เชี่ยวชาญ (ปิดบังชื่อจริงให้อัตโนมัติและไม่เก็บไฟล์เสียง)
             </p>
           </div>
@@ -526,7 +665,7 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
               className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 py-2 text-sm font-medium transition-colors ${
                 isListeningOnDevice
                   ? 'bg-[#B91C1C] text-white hover:bg-[#991B1B]'
-                  : 'border border-[#C7D4F4] bg-[#EEF4FF] text-[#1E3A8A] hover:bg-[#E0EAFF]'
+                  : 'border border-[#FCD9B6] bg-[#FFF4E6] text-[#9A3412] hover:bg-[#FFE8D1]'
               }`}
             >
               {isListeningOnDevice ? (
@@ -536,8 +675,8 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
                 </>
               ) : (
                 <>
-                  <Mic className="h-4 w-4 text-[#3B5BDB]" />
-                  พูดด้วยเสียง (บนอุปกรณ์)
+                  <Mic className="h-4 w-4 text-[#C2410C]" />
+                  พูดระบายด้วยเสียง (บนอุปกรณ์)
                 </>
               )}
             </button>
@@ -609,7 +748,7 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
           </p>
         )}
 
-        {/* Dual Text Area */}
+        {/* Dual Text Area with warm inviting focus glow */}
         <label htmlFor="reflection-input" className="sr-only">
           ช่องพิมพ์ข้อความสะท้อนความคิด
         </label>
@@ -625,8 +764,8 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
               onSttConfidenceChange(null);
             }
           }}
-          placeholder="เช่น วันนี้มีเหตุการณ์อะไรเกิดขึ้น คุณคิดอะไรอยู่ รู้สึกอย่างไรในใจหรือร่างกาย..."
-          className="mt-4 w-full rounded-2xl border border-[#CBD5E1] bg-[#F8FAFD] p-4 text-[15px] leading-relaxed text-[#162033] placeholder:text-[#64748B] focus:border-[#3B5BDB] focus:bg-white focus:outline-none"
+          placeholder="บ่นหรือเล่าออกมาได้เลย... วันนี้เจอเหตุการณ์อะไรมา กำลังคิดวนเรื่องไหน หรือรู้สึกอย่างไรในใจและร่างกาย"
+          className="mt-4 w-full rounded-2xl border border-[#E6C7A8] bg-[#FFFBF6] p-4 text-[15px] leading-relaxed text-[#162033] placeholder:text-[#785C45] focus:border-[#D97706] focus:bg-white focus:outline-none"
         />
 
         {/* Quiet live auto-deid reassurance */}
@@ -699,7 +838,7 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
         )}
 
         {/* Helper row + Direct One-Click Submit (Auto De-id, Zero Verify Prompt) */}
-        <div className="mt-5 flex flex-col gap-4 border-t border-[#E8EDF7] pt-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-5 flex flex-col gap-4 border-t border-[#F3E6D8] pt-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-2 text-xs text-[#4A5873]">
             <span>ลองเติมตัวอย่าง:</span>
             {SAMPLE_PROMPTS.map((sample) => (
@@ -743,7 +882,7 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
                 type="button"
                 disabled={text.trim().length < 5 || isAnalyzing}
                 onClick={() => onAutoReflectSubmit()}
-                className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-2xl bg-[#3B5BDB] px-6 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#2F4AC2] disabled:cursor-not-allowed disabled:bg-[#B4C0DB] whitespace-nowrap"
+                className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-2xl bg-[#C2410C] px-6 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#9A3412] disabled:cursor-not-allowed disabled:bg-[#E5B89B] whitespace-nowrap"
               >
                 <Sparkles className="h-4 w-4" />
                 {isAnalyzing ? 'กำลังปิดบังข้อมูล & เรียบเรียงความคิด...' : 'เรียบเรียงความคิดทันที'}
@@ -753,40 +892,70 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
                 type="button"
                 disabled={text.trim().length < 5 || isAnalyzing}
                 onClick={() => onUseLocalOnlyTemplate()}
-                className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-2xl bg-[#3B5BDB] px-6 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#2F4AC2] disabled:cursor-not-allowed disabled:bg-[#B4C0DB] whitespace-nowrap"
+                className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-2xl bg-[#C2410C] px-6 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#9A3412] disabled:cursor-not-allowed disabled:bg-[#E5B89B] whitespace-nowrap"
               >
                 เรียบเรียงความคิดบนเครื่องทันที
               </button>
             )}
           </div>
         </div>
+      </div>
 
-        {/* Bottom Prompt for Guided Step-by-Step Story Builder */}
-        <div className="mt-5 flex flex-col gap-3 rounded-2xl border border-[#D8E5FA] bg-[#F4F7FC] p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-2.5">
-            <HelpCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#3B5BDB]" />
+      {/* Right 1/3 Top: Guided Step-by-Step Story Builder */}
+      <aside className="lg:col-span-1">
+        <div className="rounded-3xl border border-[#F3D0AC] bg-gradient-to-b from-[#FFF6EC] to-[#FFFFFF] p-5 sm:p-6 shadow-sm">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#FFEDD5] text-[#C2410C]">
+              <HelpCircle className="h-5 w-5" />
+            </div>
             <div>
-              <p className="text-sm font-semibold text-[#162033]">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-[#B45309]">
+                ตัวช่วยเริ่มเล่าเรื่อง
+              </span>
+              <h3 className="font-play text-base font-bold leading-snug text-[#162033]">
                 หากไม่รู้ว่าจะเริ่มเล่ายังไง ให้กดปุ่มนี้
-              </p>
-              <p className="mt-0.5 text-xs text-[#4A5873]">
-                เราจะค่อยๆ ถามทีละคำถาม (วันนี้เจออะไร → รู้สึก/คิดอะไร → จัดการไปยังไงบ้าง) แล้วเรียบเรียงให้ทันที
-              </p>
+              </h3>
             </div>
           </div>
+
+          <p className="mt-3 text-xs leading-relaxed text-[#4A5873]">
+            ถ้าในหัวตีกันจนไม่รู้จะพิมพ์ประโยคแรกยังไง ไม่ต้องกังวลครับ เราจะค่อยๆ ชวนคุยทีละคำถามสั้นๆ แล้วเรียบเรียงความคิดให้ทันที
+          </p>
+
+          <ol className="mt-4 space-y-2 text-xs text-[#334155]">
+            <li className="flex items-center gap-2 rounded-xl border border-[#F7E0C6] bg-white/90 px-3 py-2">
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#FFEDD5] text-[11px] font-bold text-[#C2410C]">
+                1
+              </span>
+              <span>วันนี้เจออะไรมาบ้าง?</span>
+            </li>
+            <li className="flex items-center gap-2 rounded-xl border border-[#F7E0C6] bg-white/90 px-3 py-2">
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#FFEDD5] text-[11px] font-bold text-[#C2410C]">
+                2
+              </span>
+              <span>รู้สึกอะไร และคิดอะไรอยู่?</span>
+            </li>
+            <li className="flex items-center gap-2 rounded-xl border border-[#F7E0C6] bg-white/90 px-3 py-2">
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#FFEDD5] text-[11px] font-bold text-[#C2410C]">
+                3
+              </span>
+              <span>จัดการความคิดอารมณ์ไปยังไงบ้าง?</span>
+            </li>
+          </ol>
+
           <button
             type="button"
             onClick={() => {
               setGuidedStep(1);
               setGuidedMode(true);
             }}
-            className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-white border border-[#3B5BDB] px-4 py-2 text-xs sm:text-sm font-semibold text-[#3B5BDB] hover:bg-[#EEF4FF]"
+            className="mt-4 inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl bg-[#3B5BDB] px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#2F4AC2]"
           >
-            เล่าทีละคำถาม
+            เริ่มเล่าทีละคำถาม
             <ArrowRight className="h-4 w-4" />
           </button>
         </div>
-      </div>
+      </aside>
     </div>
   );
 };

@@ -143,7 +143,8 @@ export function subscribeApplicantAccess(
         onStatusUpdate('pending', null);
         if (!hasSubmittedCreate) {
           hasSubmittedCreate = true;
-          const cleanEmail = user.email.trim().slice(0, 254);
+          const tokenEmail = auth.currentUser?.email || user.email;
+          const cleanEmail = tokenEmail.slice(0, 254);
           const cleanName = (user.displayName || cleanEmail || 'ผู้ใช้งาน').trim().slice(0, 120);
           const cleanPhoto = (user.photoURL || '').trim().slice(0, 500);
 
@@ -159,8 +160,13 @@ export function subscribeApplicantAccess(
             requestedAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           }).catch((err) => {
+            hasSubmittedCreate = false;
             onError?.('ไม่สามารถส่งคำขออนุมัติสิทธิ์ไปยังระบบได้ กรุณาลองใหม่อีกครั้ง');
-            handleFirestoreError(err, OperationType.CREATE, docPath);
+            try {
+              handleFirestoreError(err, OperationType.CREATE, docPath);
+            } catch {
+              // Error already logged cleanly by handleFirestoreError and surfaced via onError
+            }
           });
         }
         return;
@@ -170,8 +176,12 @@ export function subscribeApplicantAccess(
       onStatusUpdate(record.status, record);
     },
     (error) => {
-      onError?.('ไม่สามารถตรวจสอบสถานะการอนุมัติสิทธิ์ได้ในขณะนี้');
-      handleFirestoreError(error, OperationType.GET, docPath);
+      onError?.('ไม่สามารถตรวจสอบสถานะการอนุมัติสิทธิ์ได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง');
+      try {
+        handleFirestoreError(error, OperationType.GET, docPath);
+      } catch {
+        // Error already logged cleanly by handleFirestoreError and surfaced via onError
+      }
     }
   );
 
@@ -198,7 +208,11 @@ export function subscribeAllAccessRequests(
     },
     (error) => {
       onError?.('ไม่สามารถโหลดรายชื่อผู้สมัครได้ในขณะนี้');
-      handleFirestoreError(error, OperationType.LIST, collectionPath);
+      try {
+        handleFirestoreError(error, OperationType.LIST, collectionPath);
+      } catch {
+        // Error already logged cleanly by handleFirestoreError and surfaced via onError
+      }
     }
   );
 }

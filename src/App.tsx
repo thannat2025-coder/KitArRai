@@ -57,6 +57,8 @@ import { OfflineIndicator } from './components/PWAControls';
 import { AuthGateView, type AuthGateState } from './components/AuthGateView';
 import { SuperadminPanel } from './components/SuperadminPanel';
 import {
+  authorizeGmailSend,
+  formatFirebaseAuthError,
   googleSignIn,
   googleSignOut,
   initAuth,
@@ -114,7 +116,10 @@ export default function App() {
   const [hasGmailToken, setHasGmailToken] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
-  const [accessStatus, setAccessStatus] = useState<'checking' | AccessRequestStatus>('checking');
+  const [accessStatus, setAccessStatus] = useState<'checking' | 'error' | AccessRequestStatus>(
+    'checking'
+  );
+  const [accessRetryNonce, setAccessRetryNonce] = useState(0);
   const [accessRecord, setAccessRecord] = useState<AccessRequestRecord | null>(null);
   const [superadminRequests, setSuperadminRequests] = useState<AccessRequestRecord[]>([]);
   const [superadminLoadError, setSuperadminLoadError] = useState<string | null>(null);
@@ -152,13 +157,21 @@ export default function App() {
         setAccessStatus('checking');
         setSuperadminRequests([]);
         setAuthChecking(false);
+      },
+      (initErrMsg) => {
+        setAuthError(initErrMsg);
+        setAuthChecking(false);
       }
     );
     return () => unsubscribe();
   }, []);
 
+  const authUid = googleUser?.uid ?? '';
+  const authEmail = googleUser?.email ?? '';
+  const authEmailVerified = googleUser?.emailVerified ?? false;
+
   useEffect(() => {
-    if (!googleUser) {
+    if (!authUid) {
       setAccessRecord(null);
       setAccessStatus('checking');
       setSuperadminRequests([]);
@@ -166,7 +179,7 @@ export default function App() {
       return;
     }
 
-    if (isSuperAdminUser(googleUser.email, googleUser.emailVerified)) {
+    if (isSuperAdminUser(authEmail, authEmailVerified)) {
       setAccessStatus('approved');
       setAccessRecord(null);
       setSuperadminLoadError(null);
@@ -182,43 +195,48 @@ export default function App() {
       return () => unsubList();
     }
 
+    if (!googleUser) return;
+
     setAccessStatus('checking');
+    setAuthError(null);
     const unsubApplicant = subscribeApplicantAccess(
       googleUser,
       (status, record) => {
         setAccessStatus(status);
         setAccessRecord(record);
+        setAuthError(null);
       },
       (msg) => {
         setAuthError(msg);
+        setAccessStatus('error');
       }
     );
     return () => unsubApplicant();
-  }, [googleUser]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authUid, authEmail, authEmailVerified, accessRetryNonce]);
 
   const handleGoogleSignIn = useCallback(async () => {
     setAuthLoading(true);
     setAuthError(null);
     try {
       const res = await googleSignIn();
-      setGoogleUser(res.user);
+      setGoogleUser((prev) => (prev?.uid === res.user.uid ? prev : res.user));
+    } catch (err: unknown) {
+      setAuthError(formatFirebaseAuthError(err));
+    } finally {
+      setAuthLoading(false);
+    }
+  }, []);
+
+  const handleAuthorizeGmail = useCallback(async () => {
+    setAuthLoading(true);
+    setAuthError(null);
+    try {
+      const res = await authorizeGmailSend();
+      setGoogleUser((prev) => (prev?.uid === res.user.uid ? prev : res.user));
       setHasGmailToken(Boolean(res.accessToken));
     } catch (err: unknown) {
-      const code =
-        typeof err === 'object' && err !== null && 'code' in err
-          ? String((err as { code?: unknown }).code)
-          : '';
-      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-        setAuthError('คุณปิดหน้าต่างลงชื่อเข้าใช้ก่อนเสร็จสมบูรณ์');
-      } else if (code === 'auth/popup-blocked') {
-        setAuthError('เบราว์เซอร์บล็อกหน้าต่างป๊อปอัป กรุณาอนุญาตป๊อปอัปแล้วลองอีกครั้ง');
-      } else {
-        setAuthError(
-          err instanceof Error
-            ? err.message
-            : 'ไม่สามารถเชื่อมต่อบัญชี Google ได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง'
-        );
-      }
+      setAuthError(formatFirebaseAuthError(err));
     } finally {
       setAuthLoading(false);
     }
@@ -737,9 +755,11 @@ export default function App() {
         ? 'checking'
         : !googleUser
           ? 'unauthenticated'
-          : accessStatus === 'rejected'
-            ? 'rejected'
-            : 'pending';
+          : accessStatus === 'error'
+            ? 'error'
+            : accessStatus === 'rejected'
+              ? 'rejected'
+              : 'pending';
 
     return (
       <>
@@ -751,6 +771,11 @@ export default function App() {
           authError={authError}
           onGoogleSignIn={handleGoogleSignIn}
           onGoogleSignOut={handleGoogleSignOut}
+          onRetryAccessCheck={() => {
+            setAuthError(null);
+            setAccessStatus('checking');
+            setAccessRetryNonce((n) => n + 1);
+          }}
           onOpenEmergency={() => setShowEmergencyModal(true)}
         />
         {showEmergencyModal && (
@@ -804,6 +829,7 @@ export default function App() {
           authLoading={authLoading}
           authError={authError}
           onGoogleSignIn={handleGoogleSignIn}
+          onAuthorizeGmail={handleAuthorizeGmail}
           onGoogleSignOut={handleGoogleSignOut}
         />
         {showEmergencyModal && (
@@ -1159,7 +1185,7 @@ export default function App() {
             hasGmailToken={hasGmailToken}
             authLoading={authLoading}
             authError={authError}
-            onRequestGoogleSignIn={handleGoogleSignIn}
+            onRequestGoogleSignIn={handleAuthorizeGmail}
             onTokenExpired={() => setHasGmailToken(false)}
           />
         )}
@@ -1176,6 +1202,7 @@ export default function App() {
             authLoading={authLoading}
             authError={authError}
             onGoogleSignIn={handleGoogleSignIn}
+            onAuthorizeGmail={handleAuthorizeGmail}
             onGoogleSignOut={handleGoogleSignOut}
           />
         )}

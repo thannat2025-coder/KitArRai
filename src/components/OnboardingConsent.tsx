@@ -28,6 +28,7 @@ interface OnboardingConsentProps {
   authLoading: boolean;
   authError: string | null;
   onGoogleSignIn: () => Promise<void>;
+  onAuthorizeGmail: () => Promise<void>;
   onGoogleSignOut: () => Promise<void>;
 }
 
@@ -39,6 +40,7 @@ export const OnboardingConsent: React.FC<OnboardingConsentProps> = ({
   authLoading,
   authError,
   onGoogleSignIn,
+  onAuthorizeGmail,
   onGoogleSignOut,
 }) => {
   // Combined consent checkbox (single unified consent on first screen)
@@ -226,7 +228,7 @@ export const OnboardingConsent: React.FC<OnboardingConsentProps> = ({
               <div className="flex flex-wrap items-center gap-2">
                 {!hasGmailToken && (
                   <GoogleSignInButton
-                    onClick={onGoogleSignIn}
+                    onClick={onAuthorizeGmail}
                     disabled={authLoading}
                     label={authLoading ? 'กำลังยืนยันสิทธิ์...' : 'ยืนยันสิทธิ์ส่ง Gmail'}
                   />

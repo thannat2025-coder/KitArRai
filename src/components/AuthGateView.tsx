@@ -13,7 +13,7 @@ import { GoogleSignInButton } from './GoogleSignInButton';
 import type { GoogleUserSummary } from '../lib/googleAuth';
 import type { AccessRequestRecord } from '../lib/accessControl';
 
-export type AuthGateState = 'checking' | 'unauthenticated' | 'pending' | 'rejected';
+export type AuthGateState = 'checking' | 'unauthenticated' | 'pending' | 'rejected' | 'error';
 
 interface AuthGateViewProps {
   gateState: AuthGateState;
@@ -23,6 +23,7 @@ interface AuthGateViewProps {
   authError: string | null;
   onGoogleSignIn: () => Promise<void>;
   onGoogleSignOut: () => Promise<void>;
+  onRetryAccessCheck?: () => void;
   onOpenEmergency: () => void;
 }
 
@@ -34,6 +35,7 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
   authError,
   onGoogleSignIn,
   onGoogleSignOut,
+  onRetryAccessCheck,
   onOpenEmergency,
 }) => {
   return (
@@ -57,6 +59,52 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
               กำลังตรวจสอบสิทธิ์การเข้าใช้งาน
             </h1>
             <p className="mt-1 text-xs text-[#4A5873]">กรุณารอสักครู่...</p>
+          </div>
+        )}
+
+        {gateState === 'error' && (
+          <div className="w-full max-w-md rounded-3xl border border-[#DCE4F2] bg-white p-7 sm:p-8 shadow-sm">
+            <div className="flex items-start gap-3">
+              <AlertCircle className="mt-0.5 h-6 w-6 shrink-0 text-[#B91C1C]" />
+              <div>
+                <h1 className="font-play text-lg font-bold text-[#162033]">
+                  เกิดข้อขัดข้องในการตรวจสอบสิทธิ์
+                </h1>
+                <p className="mt-1 text-xs leading-relaxed text-[#4A5873]">
+                  {authError || 'ไม่สามารถเชื่อมต่อระบบตรวจสอบสิทธิ์ได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง'}
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-6 flex flex-col gap-2.5">
+              {onRetryAccessCheck && (
+                <button
+                  type="button"
+                  onClick={onRetryAccessCheck}
+                  disabled={authLoading}
+                  className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-[#3B5BDB] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#2F4AC2] disabled:opacity-60"
+                >
+                  ลองตรวจสอบสิทธิ์อีกครั้ง
+                </button>
+              )}
+              {googleUser ? (
+                <button
+                  type="button"
+                  onClick={onGoogleSignOut}
+                  disabled={authLoading}
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-4 py-2 text-sm font-medium text-[#162033] transition-colors hover:bg-[#EEF2FF] disabled:opacity-60"
+                >
+                  <LogOut className="h-4 w-4" />
+                  <span>ออกจากระบบ / เปลี่ยนบัญชี Google</span>
+                </button>
+              ) : (
+                <GoogleSignInButton
+                  onClick={onGoogleSignIn}
+                  disabled={authLoading}
+                  label={authLoading ? 'กำลังเข้าสู่ระบบ...' : 'เข้าสู่ระบบด้วย Google'}
+                />
+              )}
+            </div>
           </div>
         )}
 

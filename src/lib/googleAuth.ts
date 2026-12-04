@@ -1,4 +1,4 @@
-import { initializeApp } from 'firebase/app';
+import { getApp, getApps, initializeApp } from 'firebase/app';
 import {
   getAuth,
   GoogleAuthProvider,
@@ -7,14 +7,15 @@ import {
   signOut,
   type User,
 } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import {
+  doc,
+  getDocFromServer,
+  getFirestore,
+  initializeFirestore,
+} from 'firebase/firestore';
 import defaultFirebaseConfig from '../../firebase-applet-config.json';
 
-export const SCOPES = [
-  'https://www.googleapis.com/auth/userinfo.email',
-  'https://www.googleapis.com/auth/userinfo.profile',
-  'https://www.googleapis.com/auth/gmail.send',
-];
+export const GMAIL_SCOPES = ['https://www.googleapis.com/auth/gmail.send'];
 
 export const SUPERADMIN_EMAIL = 'thannat2025@gmail.com';
 
@@ -39,29 +40,62 @@ const firebaseConfig = {
   messagingSenderId: defaultFirebaseConfig.messagingSenderId,
 };
 
-export const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, defaultFirebaseConfig.firestoreDatabaseId);
+export const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+
+function createFirestoreInstance() {
+  const databaseId = defaultFirebaseConfig.firestoreDatabaseId;
+  try {
+    return initializeFirestore(
+      app,
+      typeof window !== 'undefined'
+        ? {
+            experimentalForceLongPolling: true,
+            ignoreUndefinedProperties: true,
+          }
+        : {
+            ignoreUndefinedProperties: true,
+          },
+      databaseId
+    );
+  } catch {
+    return getFirestore(app, databaseId);
+  }
+}
+
+export const db = createFirestoreInstance();
 export const auth = getAuth(app);
 
 async function testConnection() {
+  const attempt = () => getDocFromServer(doc(db, 'test', 'connection'));
   try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
+    await attempt();
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      try {
+        await attempt();
+      } catch (retryError) {
+        if (retryError instanceof Error && retryError.message.includes('the client is offline')) {
+          console.error('Please check your Firebase configuration.');
+        }
+      }
     }
   }
 }
 void testConnection();
 
-const provider = new GoogleAuthProvider();
-for (const scope of SCOPES) {
-  provider.addScope(scope);
-}
-provider.setCustomParameters({ prompt: 'select_account' });
+// Standard Firebase Google Sign-In provider (no restricted Workspace scopes on initial login)
+const loginProvider = new GoogleAuthProvider();
+loginProvider.setCustomParameters({ prompt: 'select_account' });
 
-// Keep access token strictly in memory (never localStorage or sessionStorage)
-let isSigningIn = false;
+// Dedicated Gmail provider requested only when user explicitly authorizes Gmail sending
+const gmailProvider = new GoogleAuthProvider();
+for (const scope of GMAIL_SCOPES) {
+  gmailProvider.addScope(scope);
+}
+gmailProvider.setCustomParameters({ prompt: 'select_account' });
+
+// Keep Gmail OAuth access token strictly in memory (never localStorage or sessionStorage)
 let cachedAccessToken: string | null = null;
 
 export interface GoogleUserSummary {
@@ -82,40 +116,87 @@ export function toGoogleUserSummary(user: User): GoogleUserSummary {
   };
 }
 
-export function initAuth(
-  onAuthSuccess?: (user: GoogleUserSummary, hasToken: boolean) => void,
-  onAuthSignedOut?: () => void
-): () => void {
-  return onAuthStateChanged(auth, (user) => {
-    if (user) {
-      if (!isSigningIn && !cachedAccessToken) {
-        onAuthSuccess?.(toGoogleUserSummary(user), false);
-      } else {
-        onAuthSuccess?.(toGoogleUserSummary(user), Boolean(cachedAccessToken));
-      }
-    } else {
-      cachedAccessToken = null;
-      onAuthSignedOut?.();
+export function formatFirebaseAuthError(err: unknown): string {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code)
+      : '';
+
+  switch (code) {
+    case 'auth/popup-closed-by-user':
+      return 'คุณปิดหน้าต่างลงชื่อเข้าใช้ก่อนเสร็จสมบูรณ์ กรุณากดลองใหม่อีกครั้ง';
+    case 'auth/cancelled-popup-request':
+      return 'มีคำขอลงชื่อเข้าใช้ซ้อนกัน กรุณารอสักครู่แล้วกดปุ่มเข้าสู่ระบบอีกครั้ง';
+    case 'auth/popup-blocked':
+      return 'เบราว์เซอร์บล็อกหน้าต่างป๊อปอัป กรุณาอนุญาตป๊อปอัป (Pop-ups) สำหรับเว็บไซต์นี้ หรือเปิดแอปในแท็บใหม่แล้วลองอีกครั้ง';
+    case 'auth/unauthorized-domain': {
+      const host = typeof window !== 'undefined' ? window.location.hostname : '';
+      return `โดเมน ${host ? `(${host}) ` : ''}ยังไม่ได้รับอนุญาตใน Firebase Authentication (${code}) กรุณาเพิ่มโดเมนนี้ใน Firebase Console > Authentication > Settings > Authorized domains`;
     }
-  });
+    case 'auth/operation-not-allowed':
+      return 'ระบบยังไม่ได้เปิดใช้งาน Google Sign-In ใน Firebase Authentication (auth/operation-not-allowed)';
+    case 'auth/network-request-failed':
+      return 'ไม่สามารถเชื่อมต่อเครือข่ายหรือเซิร์ฟเวอร์ Google ได้ กรุณาตรวจสอบอินเทอร์เน็ตหรือส่วนขยายบล็อกโฆษณาแล้วลองใหม่';
+    case 'auth/account-exists-with-different-credential':
+      return 'อีเมลนี้ผูกอยู่กับวิธีเข้าสู่ระบบอื่นแล้ว กรุณาใช้วิธีเดิมในการเข้าสู่ระบบ';
+    case 'auth/user-disabled':
+      return 'บัญชีผู้ใช้นี้ถูกระงับการใช้งาน กรุณาติดต่อผู้ดูแลระบบ';
+    case 'auth/internal-error':
+      return 'ไม่สามารถเปิดหน้าต่างเข้าสู่ระบบ Google ได้ (auth/internal-error) กรุณาลองอนุญาตคุกกี้บุคคลที่สามหรือเปิดแอปในแท็บใหม่แล้วลองอีกครั้ง';
+    default: {
+      const rawMsg = err instanceof Error ? err.message : String(err || '');
+      if (rawMsg) {
+        return code ? `${rawMsg} (${code})` : rawMsg;
+      }
+      return 'ไม่สามารถเชื่อมต่อบัญชี Google ได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง';
+    }
+  }
+}
+
+export function initAuth(
+  onAuthSuccess?: (user: GoogleUserSummary, hasGmailToken: boolean) => void,
+  onAuthSignedOut?: () => void,
+  onAuthInitError?: (message: string) => void
+): () => void {
+  return onAuthStateChanged(
+    auth,
+    (user) => {
+      if (user) {
+        onAuthSuccess?.(toGoogleUserSummary(user), Boolean(cachedAccessToken));
+      } else {
+        cachedAccessToken = null;
+        onAuthSignedOut?.();
+      }
+    },
+    (error) => {
+      onAuthInitError?.(formatFirebaseAuthError(error));
+    }
+  );
 }
 
 export async function googleSignIn(): Promise<{
   user: GoogleUserSummary;
+}> {
+  const result = await signInWithPopup(auth, loginProvider);
+  return {
+    user: toGoogleUserSummary(result.user),
+  };
+}
+
+export async function authorizeGmailSend(): Promise<{
+  user: GoogleUserSummary;
   accessToken: string;
 }> {
-  isSigningIn = true;
-  try {
-    const result = await signInWithPopup(auth, provider);
-    const credential = GoogleAuthProvider.credentialFromResult(result);
-    cachedAccessToken = credential?.accessToken ?? null;
-    return {
-      user: toGoogleUserSummary(result.user),
-      accessToken: cachedAccessToken ?? '',
-    };
-  } finally {
-    isSigningIn = false;
+  const result = await signInWithPopup(auth, gmailProvider);
+  const credential = GoogleAuthProvider.credentialFromResult(result);
+  cachedAccessToken = credential?.accessToken ?? null;
+  if (!cachedAccessToken) {
+    throw new Error('ไม่ได้รับสิทธิ์ส่ง Gmail จาก Google กรุณากดอนุญาตสิทธิ์ส่งอีเมลอีกครั้ง');
   }
+  return {
+    user: toGoogleUserSummary(result.user),
+    accessToken: cachedAccessToken,
+  };
 }
 
 export async function googleSignOut(): Promise<void> {

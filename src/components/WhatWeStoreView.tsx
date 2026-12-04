@@ -31,6 +31,7 @@ interface WhatWeStoreViewProps {
   authLoading: boolean;
   authError: string | null;
   onGoogleSignIn: () => Promise<void>;
+  onAuthorizeGmail: () => Promise<void>;
   onGoogleSignOut: () => Promise<void>;
 }
 
@@ -114,6 +115,7 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
   authLoading,
   authError,
   onGoogleSignIn,
+  onAuthorizeGmail,
   onGoogleSignOut,
 }) => {
   const [confirmWipe, setConfirmWipe] = useState(false);
@@ -407,7 +409,7 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
                   <div className="flex flex-wrap items-center gap-2">
                     {!hasGmailToken && (
                       <GoogleSignInButton
-                        onClick={onGoogleSignIn}
+                        onClick={onAuthorizeGmail}
                         disabled={authLoading}
                         label={authLoading ? 'กำลังยืนยัน...' : 'ยืนยันสิทธิ์ส่ง Gmail'}
                       />
@@ -431,7 +433,7 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
                   <GoogleSignInButton
                     onClick={onGoogleSignIn}
                     disabled={authLoading}
-                    label={authLoading ? 'กำลังเชื่อมต่อ...' : 'ลงชื่อเข้าใช้ด้วย Google (Gmail)'}
+                    label={authLoading ? 'กำลังเชื่อมต่อ...' : 'ลงชื่อเข้าใช้ด้วย Google'}
                   />
                 </div>
               )}

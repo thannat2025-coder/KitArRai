@@ -10,7 +10,13 @@ import {
   updateDoc,
   type Timestamp,
 } from 'firebase/firestore';
-import { auth, db, isSuperAdminUser, type GoogleUserSummary } from './googleAuth';
+import {
+  auth,
+  db,
+  FIREBASE_RUNTIME_CONFIG,
+  isSuperAdminUser,
+  type GoogleUserSummary,
+} from './googleAuth';
 
 export enum OperationType {
   CREATE = 'create',
@@ -108,6 +114,120 @@ function parseAccessRequest(data: Record<string, unknown>, fallbackUid: string):
   };
 }
 
+function isOfflineTransportError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code)
+      : '';
+  return (
+    code === 'unavailable' ||
+    msg.includes('client is offline') ||
+    msg.includes('unavailable') ||
+    msg.includes('Failed to get document')
+  );
+}
+
+async function syncApplicantViaRest(
+  user: GoogleUserSummary
+): Promise<{ status: AccessRequestStatus; record: AccessRequestRecord | null }> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error('UNAUTHENTICATED');
+  }
+  const idToken = await currentUser.getIdToken();
+  const docUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    FIREBASE_RUNTIME_CONFIG.projectId
+  )}/databases/${encodeURIComponent(
+    FIREBASE_RUNTIME_CONFIG.databaseId
+  )}/documents/accessRequests/${encodeURIComponent(user.uid)}?key=${encodeURIComponent(
+    FIREBASE_RUNTIME_CONFIG.apiKey
+  )}`;
+
+  const parseRestDoc = (json: Record<string, unknown>): AccessRequestRecord => {
+    const fields = (json.fields as Record<string, { stringValue?: string; timestampValue?: string }>) || {};
+    const rawStatus = fields.status?.stringValue ?? 'pending';
+    const status: AccessRequestStatus =
+      rawStatus === 'approved' || rawStatus === 'rejected' ? rawStatus : 'pending';
+    return {
+      uid: fields.uid?.stringValue ?? user.uid,
+      email: fields.email?.stringValue ?? user.email,
+      emailLower: (fields.emailLower?.stringValue ?? user.email).toLowerCase(),
+      displayName: fields.displayName?.stringValue ?? user.displayName,
+      photoURL: fields.photoURL?.stringValue ?? '',
+      status,
+      note: fields.note?.stringValue ?? '',
+      reviewedBy: fields.reviewedBy?.stringValue ?? '',
+      requestedAt: fields.requestedAt?.timestampValue ? new Date(fields.requestedAt.timestampValue) : null,
+      updatedAt: fields.updatedAt?.timestampValue ? new Date(fields.updatedAt.timestampValue) : null,
+    };
+  };
+
+  const getResp = await fetch(docUrl, {
+    headers: { Authorization: `Bearer ${idToken}` },
+  });
+
+  if (getResp.ok) {
+    const docJson = (await getResp.json()) as Record<string, unknown>;
+    const record = parseRestDoc(docJson);
+    return { status: record.status, record };
+  }
+
+  if (getResp.status === 404) {
+    const tokenEmail = currentUser.email || user.email;
+    const cleanEmail = tokenEmail.slice(0, 254);
+    const cleanName = (user.displayName || cleanEmail || 'ผู้ใช้งาน').trim().slice(0, 120) || 'ผู้ใช้งาน';
+    const cleanPhoto = (user.photoURL || '').trim().slice(0, 500);
+
+    // Use Firestore Commit with serverTimestamp transform so requestedAt == request.time rule passes
+    const commitUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+      FIREBASE_RUNTIME_CONFIG.projectId
+    )}/databases/${encodeURIComponent(
+      FIREBASE_RUNTIME_CONFIG.databaseId
+    )}/documents:commit?key=${encodeURIComponent(FIREBASE_RUNTIME_CONFIG.apiKey)}`;
+    const docName = `projects/${FIREBASE_RUNTIME_CONFIG.projectId}/databases/${FIREBASE_RUNTIME_CONFIG.databaseId}/documents/accessRequests/${user.uid}`;
+
+    const commitResp = await fetch(commitUrl, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        writes: [
+          {
+            currentDocument: { exists: false },
+            update: {
+              name: docName,
+              fields: {
+                uid: { stringValue: user.uid },
+                email: { stringValue: cleanEmail },
+                emailLower: { stringValue: cleanEmail.toLowerCase() },
+                displayName: { stringValue: cleanName },
+                photoURL: { stringValue: cleanPhoto },
+                status: { stringValue: 'pending' },
+                note: { stringValue: '' },
+                reviewedBy: { stringValue: '' },
+              },
+            },
+            updateTransforms: [
+              { fieldPath: 'requestedAt', setToServerValue: 'REQUEST_TIME' },
+              { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
+            ],
+          },
+        ],
+      }),
+    });
+
+    if (!commitResp.ok && commitResp.status !== 409) {
+      throw new Error(`REST_CREATE_FAILED_${commitResp.status}`);
+    }
+    return { status: 'pending', record: null };
+  }
+
+  throw new Error(`REST_GET_FAILED_${getResp.status}`);
+}
+
 export function subscribeApplicantAccess(
   user: GoogleUserSummary,
   onStatusUpdate: (status: AccessRequestStatus, record: AccessRequestRecord | null) => void,
@@ -134,6 +254,27 @@ export function subscribeApplicantAccess(
   const docRef = doc(db, 'accessRequests', user.uid);
   let hasSubmittedCreate = false;
   let unsubscribed = false;
+  let restPollTimer: ReturnType<typeof setInterval> | null = null;
+
+  const activateRestFallback = () => {
+    if (unsubscribed || restPollTimer !== null) return;
+    const pollOnce = () => {
+      if (unsubscribed) return;
+      syncApplicantViaRest(user)
+        .then(({ status, record }) => {
+          if (!unsubscribed) {
+            onStatusUpdate(status, record);
+          }
+        })
+        .catch(() => {
+          if (!unsubscribed) {
+            onError?.('ไม่สามารถตรวจสอบสถานะการอนุมัติสิทธิ์ได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง');
+          }
+        });
+    };
+    pollOnce();
+    restPollTimer = setInterval(pollOnce, 6000);
+  };
 
   const unsubscribe = onSnapshot(
     docRef,
@@ -161,6 +302,10 @@ export function subscribeApplicantAccess(
             updatedAt: serverTimestamp(),
           }).catch((err) => {
             hasSubmittedCreate = false;
+            if (isOfflineTransportError(err)) {
+              activateRestFallback();
+              return;
+            }
             onError?.('ไม่สามารถส่งคำขออนุมัติสิทธิ์ไปยังระบบได้ กรุณาลองใหม่อีกครั้ง');
             try {
               handleFirestoreError(err, OperationType.CREATE, docPath);
@@ -176,6 +321,10 @@ export function subscribeApplicantAccess(
       onStatusUpdate(record.status, record);
     },
     (error) => {
+      if (isOfflineTransportError(error)) {
+        activateRestFallback();
+        return;
+      }
       onError?.('ไม่สามารถตรวจสอบสถานะการอนุมัติสิทธิ์ได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง');
       try {
         handleFirestoreError(error, OperationType.GET, docPath);
@@ -187,6 +336,10 @@ export function subscribeApplicantAccess(
 
   return () => {
     unsubscribed = true;
+    if (restPollTimer !== null) {
+      clearInterval(restPollTimer);
+      restPollTimer = null;
+    }
     unsubscribe();
   };
 }

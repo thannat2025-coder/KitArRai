@@ -40,6 +40,12 @@ const firebaseConfig = {
   messagingSenderId: defaultFirebaseConfig.messagingSenderId,
 };
 
+export const FIREBASE_RUNTIME_CONFIG = {
+  projectId: firebaseConfig.projectId,
+  databaseId: defaultFirebaseConfig.firestoreDatabaseId,
+  apiKey: firebaseConfig.apiKey,
+};
+
 export const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 
 function createFirestoreInstance() {
@@ -65,6 +71,27 @@ function createFirestoreInstance() {
 export const db = createFirestoreInstance();
 export const auth = getAuth(app);
 
+async function verifyFirestoreRestReachable(): Promise<boolean> {
+  try {
+    const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+      FIREBASE_RUNTIME_CONFIG.projectId
+    )}/databases/${encodeURIComponent(
+      FIREBASE_RUNTIME_CONFIG.databaseId
+    )}/documents/test/connection?key=${encodeURIComponent(FIREBASE_RUNTIME_CONFIG.apiKey)}`;
+    const resp = await fetch(url, { method: 'GET' });
+    if (resp.status === 200 || resp.status === 403) {
+      return true;
+    }
+    if (resp.status === 404) {
+      const bodyText = await resp.text().catch(() => '');
+      return !bodyText.includes('Database') || bodyText.includes('Document');
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 async function testConnection() {
   const attempt = () => getDocFromServer(doc(db, 'test', 'connection'));
   try {
@@ -76,7 +103,10 @@ async function testConnection() {
         await attempt();
       } catch (retryError) {
         if (retryError instanceof Error && retryError.message.includes('the client is offline')) {
-          console.error('Please check your Firebase configuration.');
+          const restReachable = await verifyFirestoreRestReachable();
+          if (!restReachable) {
+            console.error('Please check your Firebase configuration.');
+          }
         }
       }
     }

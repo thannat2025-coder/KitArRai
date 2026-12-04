@@ -26,6 +26,8 @@ interface WhatWeStoreViewProps {
   stats: LocalPrivacyStats;
   quota: QuotaStatus | null;
   onWipeAllData: () => Promise<void>;
+  isGuestMode?: boolean;
+  onExitGuestMode?: () => void;
   googleUser: GoogleUserSummary | null;
   hasGmailToken: boolean;
   authLoading: boolean;
@@ -110,6 +112,8 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
   stats,
   quota,
   onWipeAllData,
+  isGuestMode = false,
+  onExitGuestMode,
   googleUser,
   hasGmailToken,
   authLoading,
@@ -288,22 +292,35 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
             <div className="rounded-3xl border border-[#DCE4F2] bg-white p-6 shadow-sm">
               <div className="flex items-center gap-2.5 text-[#162033]">
                 <Server className="h-5 w-5 text-[#0F766E]" />
-                <h3 className="font-play text-base font-bold">2. การประมวลผล & โควตา</h3>
+                <h3 className="font-play text-base font-bold">
+                  {isGuestMode ? '2. โหมด Guest (ไม่เชื่อม AI)' : '2. การประมวลผล & โควตา'}
+                </h3>
               </div>
-              <ul className="mt-4 space-y-2 text-xs text-[#334155]">
-                <li>
-                  <strong>ซ่อนข้อมูลส่วนตัวอัตโนมัติ:</strong> ซ่อนชื่อ เบอร์โทร อีเมล Line ID ก่อนวิเคราะห์
-                </li>
-                <li>
-                  <strong>Cloud:</strong> ไม่นำข้อมูลฝึกโมเดล · {quota?.regionNotice ?? 'asia-southeast1'}
-                </li>
-                <li className="tabular-nums">
-                  <strong>เรียบเรียงความคิด:</strong> {quota?.cloudLlmUsedToday ?? 0}/{quota?.cloudLlmDailyLimit ?? 20} ครั้ง/วัน
-                </li>
-                <li className="tabular-nums">
-                  <strong>ถอดความเสียง:</strong> {quota?.cloudSttUsedToday ?? 0}/{quota?.cloudSttDailyLimit ?? 5} ครั้ง/วัน
-                </li>
-              </ul>
+              {isGuestMode ? (
+                <ul className="mt-4 space-y-2 text-xs text-[#334155]">
+                  <li>
+                    <strong>สถานะ AI:</strong> ปิดการเชื่อมต่อ AI บนเซิร์ฟเวอร์และอุปกรณ์ทั้งหมด
+                  </li>
+                  <li>
+                    <strong>การจัดเก็บ:</strong> บันทึก Thought Record และส่งออกเฉพาะบนเครื่องนี้
+                  </li>
+                </ul>
+              ) : (
+                <ul className="mt-4 space-y-2 text-xs text-[#334155]">
+                  <li>
+                    <strong>ซ่อนข้อมูลส่วนตัวอัตโนมัติ:</strong> ซ่อนชื่อ เบอร์โทร อีเมล Line ID ก่อนวิเคราะห์
+                  </li>
+                  <li>
+                    <strong>Cloud:</strong> ไม่นำข้อมูลฝึกโมเดล · {quota?.regionNotice ?? 'asia-southeast1'}
+                  </li>
+                  <li className="tabular-nums">
+                    <strong>เรียบเรียงความคิด:</strong> {quota?.cloudLlmUsedToday ?? 0}/{quota?.cloudLlmDailyLimit ?? 20} ครั้ง/วัน
+                  </li>
+                  <li className="tabular-nums">
+                    <strong>ถอดความเสียง:</strong> {quota?.cloudSttUsedToday ?? 0}/{quota?.cloudSttDailyLimit ?? 5} ครั้ง/วัน
+                  </li>
+                </ul>
+              )}
               <div className="mt-4 pt-3 border-t border-[#E8EDF7]">
                 <PWAInstallButton />
               </div>
@@ -313,33 +330,37 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
           <div className="rounded-3xl border border-[#DCE4F2] bg-white p-6 shadow-sm">
             <h3 className="font-play text-base font-bold text-[#162033]">ตั้งค่าความเป็นส่วนตัว</h3>
             <div className="mt-4 space-y-2.5 text-sm">
-              <label className="flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-[#E8EDF7] p-3.5">
-                <span className="text-[#334155]">ใช้ AI ช่วยเรียบเรียงหลังซ่อนตัวตนแล้ว</span>
-                <input
-                  type="checkbox"
-                  checked={consent.consentCloudAnonymizedCbt}
-                  onChange={(e) =>
-                    onUpdateConsent({ ...consent, consentCloudAnonymizedCbt: e.target.checked })
-                  }
-                  className="h-4 w-4 accent-[#3B5BDB]"
-                />
-              </label>
+              {!isGuestMode && (
+                <>
+                  <label className="flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-[#E8EDF7] p-3.5">
+                    <span className="text-[#334155]">ใช้ AI ช่วยเรียบเรียงหลังซ่อนตัวตนแล้ว</span>
+                    <input
+                      type="checkbox"
+                      checked={consent.consentCloudAnonymizedCbt}
+                      onChange={(e) =>
+                        onUpdateConsent({ ...consent, consentCloudAnonymizedCbt: e.target.checked })
+                      }
+                      className="h-4 w-4 accent-[#3B5BDB]"
+                    />
+                  </label>
 
-              <label className="flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-[#E8EDF7] p-3.5">
-                <span className="text-[#334155]">อนุญาตใช้ Gemini ของบัญชีและอุปกรณ์นี้</span>
-                <input
-                  type="checkbox"
-                  checked={consent.consentDeviceGemini !== false}
-                  onChange={(e) => {
-                    const nextAllowed = e.target.checked;
-                    onUpdateConsent({ ...consent, consentDeviceGemini: nextAllowed });
-                    if (nextAllowed) {
-                      void authorizeAndWarmupDeviceGemini();
-                    }
-                  }}
-                  className="h-4 w-4 accent-[#3B5BDB]"
-                />
-              </label>
+                  <label className="flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-[#E8EDF7] p-3.5">
+                    <span className="text-[#334155]">อนุญาตใช้ Gemini ของบัญชีและอุปกรณ์นี้</span>
+                    <input
+                      type="checkbox"
+                      checked={consent.consentDeviceGemini !== false}
+                      onChange={(e) => {
+                        const nextAllowed = e.target.checked;
+                        onUpdateConsent({ ...consent, consentDeviceGemini: nextAllowed });
+                        if (nextAllowed) {
+                          void authorizeAndWarmupDeviceGemini();
+                        }
+                      }}
+                      className="h-4 w-4 accent-[#3B5BDB]"
+                    />
+                  </label>
+                </>
+              )}
 
               <label className="flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-[#E8EDF7] p-3.5">
                 <span className="text-[#334155]">เก็บบันทึกเข้ารหัสบนเครื่องนี้</span>
@@ -375,13 +396,30 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
                   บัญชี Google (Gmail)
                 </h3>
                 <p className="mt-0.5 text-xs text-[#4A5873]">
-                  เก็บสิทธิ์ส่งอีเมลเฉพาะใน RAM ชั่วคราว และส่งเมื่อคุณกดยืนยันเท่านั้น
+                  {isGuestMode
+                    ? 'โหมด Guest ไม่ได้เชื่อมต่อบัญชี Google, Gmail หรือระบบ AI'
+                    : 'เก็บสิทธิ์ส่งอีเมลเฉพาะใน RAM ชั่วคราว และส่งเมื่อคุณกดยืนยันเท่านั้น'}
                 </p>
               </div>
             </div>
 
             <div className="mt-4 rounded-2xl border border-[#E2E8F5] bg-[#F8FAFD] p-4">
-              {googleUser ? (
+              {isGuestMode ? (
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <span className="text-xs text-[#4A5873]">
+                    กำลังใช้งานในโหมด Guest (บันทึก Thought Record ด้วยตนเองเท่านั้น)
+                  </span>
+                  {onExitGuestMode && (
+                    <button
+                      type="button"
+                      onClick={onExitGuestMode}
+                      className="inline-flex min-h-[40px] items-center justify-center rounded-xl bg-[#3B5BDB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#2F4AC2]"
+                    >
+                      เข้าสู่ระบบด้วย Google
+                    </button>
+                  )}
+                </div>
+              ) : googleUser ? (
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex items-center gap-3">
                     {googleUser.photoURL ? (

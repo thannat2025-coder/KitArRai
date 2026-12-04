@@ -23,6 +23,8 @@ import { PWAInstallButton } from './PWAControls';
 interface OnboardingConsentProps {
   onComplete: (settings: ConsentSettings) => void;
   onOpenEmergency: () => void;
+  isGuestMode?: boolean;
+  onExitGuestMode?: () => void;
   googleUser: GoogleUserSummary | null;
   hasGmailToken: boolean;
   authLoading: boolean;
@@ -35,6 +37,8 @@ interface OnboardingConsentProps {
 export const OnboardingConsent: React.FC<OnboardingConsentProps> = ({
   onComplete,
   onOpenEmergency,
+  isGuestMode = false,
+  onExitGuestMode,
   googleUser,
   hasGmailToken,
   authLoading,
@@ -95,8 +99,8 @@ export const OnboardingConsent: React.FC<OnboardingConsentProps> = ({
     if (!acceptedAllTerms) return;
     onComplete({
       ageConfirmed18Plus: true,
-      consentCloudAnonymizedCbt: true,
-      consentDeviceGemini: deviceGeminiAllowed,
+      consentCloudAnonymizedCbt: isGuestMode ? false : true,
+      consentDeviceGemini: isGuestMode ? false : deviceGeminiAllowed,
       consentLocalEncryptedHistory: true,
       consentResearchAnonymousStats: false,
       lowStimulationMode: anyBoundaryChecked,
@@ -154,30 +158,78 @@ export const OnboardingConsent: React.FC<OnboardingConsentProps> = ({
           </div>
         </div>
 
-        {/* 3 Visual Meaning Highlights reflecting Venting, Organizing, and Thought Record Diary */}
+        {/* 3 Visual Meaning Highlights */}
         <div className="mt-6 grid grid-cols-1 gap-3 border-t border-[#E8EDF7] pt-6 sm:grid-cols-3">
-          <div className="rounded-2xl bg-[#EEF4FF] p-3.5">
-            <div className="text-xs font-semibold text-[#2B4ACB]">1. บ่นได้เต็มที่</div>
-            <p className="mt-0.5 text-xs text-[#334155]">
-              พิมพ์หรือพูดระบายได้เลย ซ่อนชื่อ/เบอร์โทรอัตโนมัติ
-            </p>
-          </div>
-          <div className="rounded-2xl bg-[#FFFBEB] p-3.5">
-            <div className="text-xs font-semibold text-[#B45309]">2. จัดระบบความคิด</div>
-            <p className="mt-0.5 text-xs text-[#334155]">
-              แยกสถานการณ์ ความคิด อารมณ์ กาย และการกระทำเป็นแผนภาพ
-            </p>
-          </div>
-          <div className="rounded-2xl bg-[#ECFDF5] p-3.5">
-            <div className="text-xs font-semibold text-[#0F766E]">3. Thought Record Diary</div>
-            <p className="mt-0.5 text-xs text-[#334155]">
-              สรุปรายวัน/สัปดาห์/เดือน ส่งออกไฟล์หรือ Gmail ไปคุยกับผู้เชี่ยวชาญ
-            </p>
-          </div>
+          {isGuestMode ? (
+            <>
+              <div className="rounded-2xl bg-[#F0FDF9] p-3.5">
+                <div className="text-xs font-semibold text-[#0F766E]">1. บันทึก Thought Record เอง</div>
+                <p className="mt-0.5 text-xs text-[#334155]">
+                  กรอกสถานการณ์ ความคิด ความรู้สึก อาการกาย และพฤติกรรมด้วยตนเอง
+                </p>
+              </div>
+              <div className="rounded-2xl bg-[#EEF4FF] p-3.5">
+                <div className="text-xs font-semibold text-[#2B4ACB]">2. เก็บบนเครื่องนี้เท่านั้น</div>
+                <p className="mt-0.5 text-xs text-[#334155]">
+                  เข้ารหัส AES-GCM ในอุปกรณ์ของคุณ ปิดการเชื่อมต่อระบบ AI ทั้งหมด
+                </p>
+              </div>
+              <div className="rounded-2xl bg-[#FFFBEB] p-3.5">
+                <div className="text-xs font-semibold text-[#B45309]">3. ส่งออก .TXT / พิมพ์ PDF</div>
+                <p className="mt-0.5 text-xs text-[#334155]">
+                  ดูตารางรายสัปดาห์และรายเดือนเพื่อนำไปคุยกับผู้เชี่ยวชาญ
+                </p>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="rounded-2xl bg-[#EEF4FF] p-3.5">
+                <div className="text-xs font-semibold text-[#2B4ACB]">1. บ่นได้เต็มที่</div>
+                <p className="mt-0.5 text-xs text-[#334155]">
+                  พิมพ์หรือพูดระบายได้เลย ซ่อนชื่อ/เบอร์โทรอัตโนมัติ
+                </p>
+              </div>
+              <div className="rounded-2xl bg-[#FFFBEB] p-3.5">
+                <div className="text-xs font-semibold text-[#B45309]">2. จัดระบบความคิด</div>
+                <p className="mt-0.5 text-xs text-[#334155]">
+                  แยกสถานการณ์ ความคิด อารมณ์ กาย และการกระทำเป็นแผนภาพ
+                </p>
+              </div>
+              <div className="rounded-2xl bg-[#ECFDF5] p-3.5">
+                <div className="text-xs font-semibold text-[#0F766E]">3. Thought Record Diary</div>
+                <p className="mt-0.5 text-xs text-[#334155]">
+                  สรุปรายวัน/สัปดาห์/เดือน ส่งออกไฟล์หรือ Gmail ไปคุยกับผู้เชี่ยวชาญ
+                </p>
+              </div>
+            </>
+          )}
         </div>
       </div>
 
-      {/* Google Account & Device Gemini Connection Card */}
+      {/* Google Account & Device Gemini Connection Card (Hidden in Guest Mode) */}
+      {isGuestMode ? (
+        <section className="mb-5 rounded-3xl border border-[#BCE3D8] bg-[#F0FDF9] p-5 shadow-sm">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="font-play text-base font-bold text-[#0F766E]">
+                กำลังใช้งานในโหมด Guest (ไม่เชื่อมต่อ AI และ Cloud)
+              </h2>
+              <p className="mt-0.5 text-xs text-[#334155]">
+                โหมดนี้ใช้บันทึกและส่งออก Thought Record ด้วยตนเองบนเครื่องนี้เท่านั้น หากต้องการใช้ระบบที่เชื่อม AI กรุณาเข้าสู่ระบบด้วย Google
+              </p>
+            </div>
+            {onExitGuestMode && (
+              <button
+                type="button"
+                onClick={onExitGuestMode}
+                className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-xl bg-[#3B5BDB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#2F4AC2]"
+              >
+                เข้าสู่ระบบด้วย Google
+              </button>
+            )}
+          </div>
+        </section>
+      ) : (
       <section className="mb-5 rounded-3xl border border-[#DCE4F2] bg-white p-6 sm:p-7 shadow-sm">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex items-start gap-3">
@@ -326,6 +378,7 @@ export const OnboardingConsent: React.FC<OnboardingConsentProps> = ({
           )}
         </div>
       </section>
+      )}
 
       {/* Unified Consent Form */}
       <form onSubmit={handleSubmit} className="space-y-5">
@@ -430,7 +483,9 @@ export const OnboardingConsent: React.FC<OnboardingConsentProps> = ({
             disabled={!acceptedAllTerms}
             className="min-h-[50px] rounded-2xl bg-[#3B5BDB] px-7 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#2F4AC2] disabled:cursor-not-allowed disabled:bg-[#B4C0DB]"
           >
-            เริ่มเล่าเรื่องกับ KitArRai (คิดอะไร)
+            {isGuestMode
+              ? 'เริ่มบันทึก Thought Record (Guest Mode)'
+              : 'เริ่มเล่าเรื่องกับ KitArRai (คิดอะไร)'}
           </button>
         </div>
       </form>

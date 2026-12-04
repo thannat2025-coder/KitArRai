@@ -1,7 +1,9 @@
 import React from 'react';
 import {
   AlertCircle,
+  ClipboardPenLine,
   Clock,
+  ExternalLink,
   Loader2,
   LogOut,
   PhoneCall,
@@ -24,6 +26,7 @@ interface AuthGateViewProps {
   onGoogleSignIn: () => Promise<void>;
   onGoogleSignOut: () => Promise<void>;
   onRetryAccessCheck?: () => void;
+  onEnterGuestMode: () => void;
   onOpenEmergency: () => void;
 }
 
@@ -36,6 +39,7 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
   onGoogleSignIn,
   onGoogleSignOut,
   onRetryAccessCheck,
+  onEnterGuestMode,
   onOpenEmergency,
 }) => {
   return (
@@ -104,6 +108,15 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
                   label={authLoading ? 'กำลังเข้าสู่ระบบ...' : 'เข้าสู่ระบบด้วย Google'}
                 />
               )}
+
+              <button
+                type="button"
+                onClick={onEnterGuestMode}
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#BCE3D8] bg-[#F0FDF9] px-4 py-2 text-xs font-semibold text-[#0F766E] transition-colors hover:bg-[#ECFDF5]"
+              >
+                <ClipboardPenLine className="h-4 w-4" />
+                <span>เข้าใช้งานแบบ Guest Mode (บันทึกด้วยตนเองเท่านั้น)</span>
+              </button>
             </div>
           </div>
         )}
@@ -128,7 +141,7 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
               <div className="flex items-start gap-2.5">
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#0F766E]" />
                 <p>
-                  เข้าสู่ระบบด้วยบัญชี Google เพื่อตรวจสอบสิทธิ์หรือส่งคำขออนุมัติจากผู้ดูแลระบบ (Superadmin) ก่อนเริ่มใช้งาน บันทึกความคิดยังคงถูกเข้ารหัสไว้บนเครื่องของคุณเท่านั้น
+                  เข้าสู่ระบบด้วยบัญชี Google เพื่อตรวจสอบสิทธิ์จากผู้ดูแลระบบ (Superadmin) สำหรับใช้งานระบบ AI ช่วยสะท้อนความคิด หรือเลือก Guest Mode เพื่อบันทึก Thought Record ด้วยตนเองบนเครื่อง
                 </p>
               </div>
             </div>
@@ -136,10 +149,23 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
             {authError && (
               <div
                 role="alert"
-                className="mt-4 flex items-start gap-2.5 rounded-2xl border border-[#FECACA] bg-[#FEF2F2] p-3.5 text-xs font-medium leading-relaxed text-[#B91C1C]"
+                className="mt-4 space-y-2 rounded-2xl border border-[#FECACA] bg-[#FEF2F2] p-3.5 text-xs font-medium leading-relaxed text-[#B91C1C]"
               >
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>{authError}</span>
+                <div className="flex items-start gap-2.5">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span className="break-words">{authError}</span>
+                </div>
+                {typeof window !== 'undefined' && (
+                  <a
+                    href={window.location.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#FECACA] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#991B1B] hover:bg-[#FFF5F5]"
+                  >
+                    <ExternalLink className="h-3 w-3" />
+                    เปิดหน้านี้ในแท็บใหม่เพื่อล็อกอิน
+                  </a>
+                )}
               </div>
             )}
 
@@ -149,6 +175,24 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
                 disabled={authLoading}
                 label={authLoading ? 'กำลังเข้าสู่ระบบ...' : 'เข้าสู่ระบบด้วย Google'}
               />
+
+              <div className="relative my-1 flex items-center">
+                <div className="flex-grow border-t border-[#E2E8F5]" />
+                <span className="mx-3 shrink-0 text-[11px] text-[#64748B]">หรือ</span>
+                <div className="flex-grow border-t border-[#E2E8F5]" />
+              </div>
+
+              <button
+                type="button"
+                onClick={onEnterGuestMode}
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#BCE3D8] bg-[#F0FDF9] px-4 py-2 text-xs font-semibold text-[#0F766E] transition-colors hover:bg-[#D1FAE5]/60"
+              >
+                <ClipboardPenLine className="h-4 w-4 shrink-0" />
+                <span>เข้าใช้งานแบบ Guest Mode (บันทึก Thought Record เท่านั้น)</span>
+              </button>
+              <p className="text-center text-[11px] leading-relaxed text-[#64748B]">
+                โหมด Guest ใช้บันทึกและส่งออก Thought Record ด้วยตนเองบนเครื่องเท่านั้น ไม่สามารถใช้งานระบบที่เชื่อม AI ได้
+              </p>
             </div>
 
             <p className="mt-5 text-center text-[11px] text-[#64748B]">
@@ -230,6 +274,14 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
             )}
 
             <div className="mt-6 flex flex-col gap-2.5">
+              <button
+                type="button"
+                onClick={onEnterGuestMode}
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#BCE3D8] bg-[#F0FDF9] px-4 py-2 text-xs font-semibold text-[#0F766E] transition-colors hover:bg-[#D1FAE5]/60"
+              >
+                <ClipboardPenLine className="h-4 w-4" />
+                <span>เข้าใช้งานแบบ Guest Mode ระหว่างรอ (บันทึกด้วยตนเอง)</span>
+              </button>
               <button
                 type="button"
                 onClick={onGoogleSignOut}

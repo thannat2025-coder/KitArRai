@@ -28,6 +28,7 @@ interface LocalHistoryAndExportProps {
   entries: StoredReflectionEntry[];
   onDeleteEntry: (id: string) => void;
   onStartNew: () => void;
+  isGuestMode?: boolean;
   googleUser: GoogleUserSummary | null;
   hasGmailToken: boolean;
   authLoading: boolean;
@@ -560,6 +561,7 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
   entries,
   onDeleteEntry,
   onStartNew,
+  isGuestMode = false,
   googleUser,
   hasGmailToken,
   authLoading,
@@ -750,15 +752,17 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
               <FileText className="h-4 w-4" />
               ส่งออกตาราง (.TXT)
             </button>
-            <button
-              type="button"
-              onClick={openGmailConfirmModal}
-              disabled={summary.filtered.length === 0}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#3B5BDB]/30 bg-[#EEF4FF] px-4 py-2 text-xs font-semibold text-[#2B4ACB] hover:bg-[#E0E7FF] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <Mail className="h-4 w-4" />
-              ส่งตารางเข้า Gmail
-            </button>
+            {!isGuestMode && (
+              <button
+                type="button"
+                onClick={openGmailConfirmModal}
+                disabled={summary.filtered.length === 0}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#3B5BDB]/30 bg-[#EEF4FF] px-4 py-2 text-xs font-semibold text-[#2B4ACB] hover:bg-[#E0E7FF] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Mail className="h-4 w-4" />
+                ส่งตารางเข้า Gmail
+              </button>
+            )}
             <button
               type="button"
               onClick={() => window.print()}
@@ -1194,7 +1198,7 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
       )}
 
       {/* Explicit Confirmation Modal for Gmail Send */}
-      {showGmailModal && (
+      {!isGuestMode && showGmailModal && (
         <div
           className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
           role="dialog"

@@ -60,6 +60,8 @@ export interface DirectThoughtRecordDraft {
 }
 
 interface VoiceTextInputProps {
+  isGuestMode?: boolean;
+  onExitGuestMode?: () => void;
   text: string;
   onTextChange: (nextText: string) => void;
   inputMethod: 'text' | 'voice_on_device' | 'voice_cloud_fallback';
@@ -156,6 +158,8 @@ const ThoughtBubbleCircleButton: React.FC<{
 );
 
 export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
+  isGuestMode = false,
+  onExitGuestMode,
   text,
   onTextChange,
   inputMethod,
@@ -305,7 +309,36 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
     setCustomWordInput('');
   };
 
-  const effectiveTextForSafety = guidedMode ? assembledGuidedText : text;
+  const guestCombinedSafetyText = useMemo(
+    () =>
+      isGuestMode
+        ? [
+            trSituation,
+            trThoughts,
+            trEmotionLabel,
+            trPhysical,
+            trBehaviors,
+            trTherapistNote,
+          ]
+            .filter(Boolean)
+            .join(' ')
+        : '',
+    [
+      isGuestMode,
+      trSituation,
+      trThoughts,
+      trEmotionLabel,
+      trPhysical,
+      trBehaviors,
+      trTherapistNote,
+    ]
+  );
+
+  const effectiveTextForSafety = isGuestMode
+    ? guestCombinedSafetyText
+    : guidedMode
+      ? assembledGuidedText
+      : text;
 
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -415,6 +448,10 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
   };
 
   const startCloudFallbackRecording = async () => {
+    if (isGuestMode) {
+      setVoiceError('โหมด Guest ไม่สามารถใช้งานระบบอัดเสียงถอดความด้วย AI ได้');
+      return;
+    }
     setVoiceError(null);
     if (quota && quota.cloudSttUsedToday >= quota.cloudSttDailyLimit) {
       setVoiceError('ครบโควตาถอดความเสียงบน Cloud รายวันแล้ว กรุณาพิมพ์ข้อความแทน');
@@ -493,6 +530,7 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
   const lowConfidence = sttConfidence !== null && sttConfidence < 0.72;
 
   const handleGuidedSubmitNow = (useLocalOnly = false) => {
+    if (isGuestMode) return;
     const combined = assembledGuidedText.trim();
     if (combined.length < 5) return;
     onTextChange(combined);
@@ -503,6 +541,268 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
       onAutoReflectSubmit(combined);
     }
   };
+
+  if (isGuestMode) {
+    return (
+      <div className="mx-auto max-w-2xl space-y-5">
+        <div className="rounded-3xl border border-[#BCE3D8] bg-[#F0FDF9] p-5 shadow-sm">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <div className="inline-flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0F766E] border border-[#CBE7DF]">
+                <ClipboardPenLine className="h-3.5 w-3.5" />
+                <span>Guest Mode · บันทึก Thought Record ด้วยตนเอง</span>
+              </div>
+              <p className="mt-2 text-xs leading-relaxed text-[#334155]">
+                ในโหมด Guest คุณสามารถจดบันทึก Thought Record และส่งออกเป็น .TXT หรือพิมพ์/PDF ได้บนเครื่องนี้โดยตรง (ระบบที่เชื่อม AI ทั้งหมดถูกปิดใช้งาน)
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={onOpenTherapistForm}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#CBE7DF] bg-white px-3 py-1.5 text-xs font-semibold text-[#0F766E] hover:bg-[#ECFDF5]"
+              >
+                <BookOpen className="h-3.5 w-3.5" />
+                ดูตาราง Diary
+              </button>
+              {onExitGuestMode && (
+                <button
+                  type="button"
+                  onClick={onExitGuestMode}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#3B5BDB] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#2F4AC2]"
+                >
+                  เข้าสู่ระบบ Google
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {safetyResult && safetyResult.level === 1 && (
+          <div className="rounded-2xl border border-[#C7D4F4] bg-[#EEF4FF] p-4 text-sm text-[#1E3A8A]">
+            <p className="font-medium">รับรู้ความเหนื่อยล้าในใจของคุณ</p>
+            <p className="mt-1 text-xs leading-relaxed">{safetyResult.guidanceMessage}</p>
+          </div>
+        )}
+
+        {safetyResult && safetyResult.level === 2 && (
+          <div className="rounded-2xl border border-[#FDE68A] bg-[#FFFBEB] p-4 text-sm text-[#92400E]">
+            <p className="font-semibold">โหมดดูแลความปลอดภัยระดับกลาง</p>
+            <p className="mt-1 text-xs leading-relaxed">{safetyResult.guidanceMessage}</p>
+            <p className="mt-1.5 text-xs">
+              โทรปรึกษาสายด่วน{' '}
+              <a href="tel:1323" className="font-semibold underline">
+                1323
+              </a>{' '}
+              ได้ตลอด 24 ชม.
+            </p>
+          </div>
+        )}
+
+        <div className="rounded-3xl border border-[#DCE4F2] bg-white p-6 shadow-sm">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#D1FAE5] text-[#0F766E]">
+              <ClipboardPenLine className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="font-play text-lg font-bold text-[#162033]">
+                บันทึก Thought Record ด้วยตนเอง
+              </h2>
+              <p className="text-xs text-[#4A5873]">
+                กรอกตามหัวข้อด้านล่างเพื่อเก็บบันทึกเข้ารหัสบนเครื่องนี้
+              </p>
+            </div>
+          </div>
+
+          <form onSubmit={handleSubmitDirectThoughtRecord} className="mt-5 space-y-4">
+            <div>
+              <label className="block text-xs font-semibold text-[#162033]">
+                1. สถานการณ์ที่เกิดขึ้น
+              </label>
+              <textarea
+                rows={2}
+                value={trSituation}
+                onChange={(e) => {
+                  setTrSituation(e.target.value);
+                  setTrSavedNotice(false);
+                }}
+                placeholder="เช่น ประชุมกับหัวหน้าช่วงบ่าย..."
+                className="mt-1 w-full rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-2 text-sm text-[#162033] placeholder:text-[#94A3B8] focus:border-[#0F766E] focus:bg-white focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs font-semibold text-[#162033]">
+                  2. ความคิดอัตโนมัติ
+                </label>
+                <div className="flex items-center gap-1">
+                  <span className="text-xs text-[#4A5873]">เชื่อ</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={trBeliefPercent}
+                    onChange={(e) => setTrBeliefPercent(e.target.value)}
+                    placeholder="%"
+                    aria-label="ระดับความเชื่อในความคิด (0-100%)"
+                    className="w-14 rounded-lg border border-[#DCE4F2] bg-[#F8FAFD] px-1.5 py-0.5 text-center text-xs text-[#162033] focus:border-[#0F766E] focus:bg-white focus:outline-none"
+                  />
+                  <span className="text-xs text-[#4A5873]">%</span>
+                </div>
+              </div>
+              <textarea
+                rows={2}
+                value={trThoughts}
+                onChange={(e) => {
+                  setTrThoughts(e.target.value);
+                  setTrSavedNotice(false);
+                }}
+                placeholder="เช่น ฉันต้องทำพลาดแน่ๆ..."
+                className="mt-1 w-full rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-2 text-sm text-[#162033] placeholder:text-[#94A3B8] focus:border-[#0F766E] focus:bg-white focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#162033]">
+                อคติทางความคิด (ถ้าสังเกตเห็น)
+              </label>
+              <select
+                value={trBiasName}
+                onChange={(e) => setTrBiasName(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-2 text-xs text-[#162033] focus:border-[#0F766E] focus:bg-white focus:outline-none"
+              >
+                <option value="">-- ยังไม่ระบุ / เลือกอคติทางความคิด --</option>
+                {COGNITIVE_BIAS_PRESETS.map((preset) => (
+                  <option key={preset.name_th} value={preset.name_th}>
+                    {preset.name_th}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs font-semibold text-[#162033]">
+                  3. ความรู้สึก & คะแนน (/10)
+                </label>
+                <select
+                  value={trEmotionScore10}
+                  onChange={(e) => setTrEmotionScore10(e.target.value)}
+                  aria-label="คะแนนความรู้สึกเต็ม 10"
+                  className="rounded-lg border border-[#DCE4F2] bg-[#F8FAFD] px-2.5 py-1 text-xs font-medium text-[#162033] focus:border-[#0F766E] focus:outline-none"
+                >
+                  <option value="">ยังไม่ให้คะแนน</option>
+                  {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
+                    <option key={n} value={String(n)}>
+                      {n}/10
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <input
+                type="text"
+                value={trEmotionLabel}
+                onChange={(e) => {
+                  setTrEmotionLabel(e.target.value);
+                  setTrSavedNotice(false);
+                }}
+                placeholder="เช่น กังวล, เศร้า, กดดัน..."
+                className="mt-1 w-full rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-2 text-sm text-[#162033] placeholder:text-[#94A3B8] focus:border-[#0F766E] focus:bg-white focus:outline-none"
+              />
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {['กังวล', 'เศร้า', 'โกรธ', 'กดดัน', 'เหนื่อยใจ'].map((emo) => (
+                  <button
+                    key={emo}
+                    type="button"
+                    onClick={() => setTrEmotionLabel(emo)}
+                    className={`rounded-lg px-2.5 py-1 text-xs transition-colors ${
+                      trEmotionLabel === emo
+                        ? 'bg-[#0F766E] text-white'
+                        : 'border border-[#CBE7DF] bg-[#F8FAFD] text-[#334155] hover:bg-[#ECFDF5]'
+                    }`}
+                  >
+                    {emo}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="block text-xs font-semibold text-[#162033]">
+                  4. อาการทางกาย
+                </label>
+                <input
+                  type="text"
+                  value={trPhysical}
+                  onChange={(e) => setTrPhysical(e.target.value)}
+                  placeholder="ใจเต้นเร็ว ตึงบ่า..."
+                  className="mt-1 w-full rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-2 text-sm text-[#162033] placeholder:text-[#94A3B8] focus:border-[#0F766E] focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#162033]">
+                  5. พฤติกรรม / การรับมือ
+                </label>
+                <input
+                  type="text"
+                  value={trBehaviors}
+                  onChange={(e) => setTrBehaviors(e.target.value)}
+                  placeholder="เงียบ, พักหายใจ..."
+                  className="mt-1 w-full rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-2 text-sm text-[#162033] placeholder:text-[#94A3B8] focus:border-[#0F766E] focus:bg-white focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#162033]">
+                6. มุมมองสมดุล / บันทึกถึงผู้บำบัด
+              </label>
+              <textarea
+                rows={2}
+                value={trTherapistNote}
+                onChange={(e) => setTrTherapistNote(e.target.value)}
+                placeholder="สิ่งที่อยากปรับมุมมอง หรือประเด็นที่อยากคุยกับผู้บำบัด..."
+                className="mt-1 w-full rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-2 text-sm text-[#162033] placeholder:text-[#94A3B8] focus:border-[#0F766E] focus:bg-white focus:outline-none"
+              />
+            </div>
+
+            <div className="space-y-2 pt-2">
+              {trError && <p className="text-xs font-medium text-[#B91C1C]">{trError}</p>}
+
+              <button
+                type="submit"
+                disabled={!hasDirectTrContent || trSaving}
+                className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl bg-[#0F766E] px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#0D625B] disabled:cursor-not-allowed disabled:bg-[#99C2BC]"
+              >
+                <ClipboardPenLine className="h-4 w-4" />
+                {trSaving ? 'กำลังบันทึก...' : 'บันทึก Thought Record ลงเครื่อง'}
+              </button>
+
+              {trSavedNotice && (
+                <div className="rounded-2xl border border-[#A7F3D0] bg-[#ECFDF5] p-3 text-xs text-[#0F766E]">
+                  <p className="flex items-center gap-1.5 font-semibold">
+                    <CheckCircle2 className="h-4 w-4 shrink-0" />
+                    บันทึก Thought Record ลงเครื่องเรียบร้อยแล้ว
+                  </p>
+                  <button
+                    type="button"
+                    onClick={onOpenTherapistForm}
+                    className="mt-1.5 inline-flex items-center gap-1 font-semibold text-[#0D625B] underline underline-offset-4 hover:opacity-80"
+                  >
+                    <BookOpen className="h-3.5 w-3.5" />
+                    เปิดดูตาราง Thought Record Diary →
+                  </button>
+                </div>
+              )}
+            </div>
+          </form>
+        </div>
+      </div>
+    );
+  }
 
   if (guidedMode) {
     const currentStepValue =

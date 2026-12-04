@@ -111,6 +111,7 @@ export default function App() {
   const [quota, setQuota] = useState<QuotaStatus | null>(null);
 
   // Firebase Google Auth & Firestore Access Control state
+  const [isGuestMode, setIsGuestMode] = useState(false);
   const [authChecking, setAuthChecking] = useState(true);
   const [googleUser, setGoogleUser] = useState<GoogleUserSummary | null>(null);
   const [hasGmailToken, setHasGmailToken] = useState(false);
@@ -220,12 +221,32 @@ export default function App() {
     setAuthError(null);
     try {
       const res = await googleSignIn();
+      setIsGuestMode(false);
       setGoogleUser((prev) => (prev?.uid === res.user.uid ? prev : res.user));
     } catch (err: unknown) {
       setAuthError(formatFirebaseAuthError(err));
     } finally {
       setAuthLoading(false);
     }
+  }, []);
+
+  const handleEnterGuestMode = useCallback(() => {
+    setIsGuestMode(true);
+    setAuthError(null);
+    setApiError(null);
+    setVisualError(null);
+    setEditedCbtResult(null);
+    setPipelineStep('input');
+    setActiveTab('reflect');
+  }, []);
+
+  const handleExitGuestMode = useCallback(() => {
+    setIsGuestMode(false);
+    setAuthError(null);
+    setApiError(null);
+    setVisualError(null);
+    setPipelineStep('input');
+    setActiveTab('reflect');
   }, []);
 
   const handleAuthorizeGmail = useCallback(async () => {
@@ -395,6 +416,10 @@ export default function App() {
 
   // Direct submission: Auto Safety Gate + Auto On-Device De-id -> Device Gemini first, then Cloud Gemini fallback
   const handleAutoReflectSubmit = async (overrideText?: string) => {
+    if (isGuestMode) {
+      setApiError('โหมด Guest ใช้งานได้เฉพาะบันทึก Thought Record ด้วยตนเองเท่านั้น ไม่สามารถเชื่อม AI ได้');
+      return;
+    }
     setApiError(null);
     const effectiveRaw = typeof overrideText === 'string' ? overrideText : rawText;
     const effectiveDeid =
@@ -513,6 +538,10 @@ export default function App() {
   };
 
   const handleRegenerateVisual = async () => {
+    if (isGuestMode) {
+      setVisualError('โหมด Guest ไม่สามารถเชื่อมต่อระบบสร้างภาพด้วย AI ได้');
+      return;
+    }
     if (!editedCbtResult) return;
     setVisualError(null);
     setIsRegeneratingVisual(true);
@@ -749,7 +778,7 @@ export default function App() {
     lowStimulationMode: Boolean(consent?.lowStimulationMode),
   });
 
-  if (authChecking || !googleUser || (!isSuperAdmin && accessStatus !== 'approved')) {
+  if (!isGuestMode && (authChecking || !googleUser || (!isSuperAdmin && accessStatus !== 'approved'))) {
     const gateState: AuthGateState =
       authChecking || (googleUser && accessStatus === 'checking')
         ? 'checking'
@@ -776,6 +805,7 @@ export default function App() {
             setAccessStatus('checking');
             setAccessRetryNonce((n) => n + 1);
           }}
+          onEnterGuestMode={handleEnterGuestMode}
           onOpenEmergency={() => setShowEmergencyModal(true)}
         />
         {showEmergencyModal && (
@@ -794,36 +824,55 @@ export default function App() {
     return (
       <div className="min-h-screen bg-[#F4F7FB]">
         <div className="mx-auto flex max-w-4xl items-center justify-end gap-3 px-4 pt-4 sm:px-6">
-          <div className="flex items-center gap-2 rounded-xl border border-[#DCE4F2] bg-white px-3 py-1.5 text-xs text-[#162033]">
-            {googleUser.photoURL ? (
-              <img
-                src={googleUser.photoURL}
-                alt={googleUser.displayName}
-                className="h-6 w-6 rounded-full object-cover"
-                referrerPolicy="no-referrer"
-              />
-            ) : (
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#3B5BDB] text-[11px] font-bold text-white">
-                {googleUser.displayName.charAt(0).toUpperCase()}
+          {isGuestMode ? (
+            <>
+              <span className="rounded-xl border border-[#BCE3D8] bg-[#F0FDF9] px-3 py-1.5 text-xs font-semibold text-[#0F766E]">
+                Guest Mode (บันทึกเองเท่านั้น)
               </span>
-            )}
-            <span className="max-w-[160px] truncate font-medium">{googleUser.displayName}</span>
-          </div>
+              <button
+                type="button"
+                onClick={handleExitGuestMode}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#DCE4F2] bg-white px-3 py-1.5 text-xs font-medium text-[#3B5BDB] hover:bg-[#EEF4FF]"
+              >
+                เข้าสู่ระบบด้วย Google
+              </button>
+            </>
+          ) : googleUser ? (
+            <>
+              <div className="flex items-center gap-2 rounded-xl border border-[#DCE4F2] bg-white px-3 py-1.5 text-xs text-[#162033]">
+                {googleUser.photoURL ? (
+                  <img
+                    src={googleUser.photoURL}
+                    alt={googleUser.displayName}
+                    className="h-6 w-6 rounded-full object-cover"
+                    referrerPolicy="no-referrer"
+                  />
+                ) : (
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#3B5BDB] text-[11px] font-bold text-white">
+                    {googleUser.displayName.charAt(0).toUpperCase()}
+                  </span>
+                )}
+                <span className="max-w-[160px] truncate font-medium">{googleUser.displayName}</span>
+              </div>
 
-          <button
-            type="button"
-            onClick={handleGoogleSignOut}
-            disabled={authLoading}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#DCE4F2] bg-white px-3 py-1.5 text-xs font-medium text-[#4A5873] hover:bg-[#F1F5F9] disabled:opacity-60"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            <span>ออกจากระบบ</span>
-          </button>
+              <button
+                type="button"
+                onClick={handleGoogleSignOut}
+                disabled={authLoading}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#DCE4F2] bg-white px-3 py-1.5 text-xs font-medium text-[#4A5873] hover:bg-[#F1F5F9] disabled:opacity-60"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span>ออกจากระบบ</span>
+              </button>
+            </>
+          ) : null}
         </div>
 
         <OnboardingConsent
           onComplete={handleCompleteOnboarding}
           onOpenEmergency={() => setShowEmergencyModal(true)}
+          isGuestMode={isGuestMode}
+          onExitGuestMode={handleExitGuestMode}
           googleUser={googleUser}
           hasGmailToken={hasGmailToken}
           authLoading={authLoading}
@@ -869,7 +918,7 @@ export default function App() {
                   : 'hover:text-[#162033]'
               }`}
             >
-              คิดและสะท้อนใจ
+              {isGuestMode ? 'บันทึก Thought Record' : 'คิดและสะท้อนใจ'}
             </button>
             <button
               type="button"
@@ -893,7 +942,7 @@ export default function App() {
             >
               ข้อมูลเกี่ยวกับแอป
             </button>
-            {isSuperAdmin && (
+            {!isGuestMode && isSuperAdmin && (
               <button
                 type="button"
                 onClick={() => setActiveTab('superadmin')}
@@ -914,40 +963,57 @@ export default function App() {
             )}
           </nav>
 
-          {/* Zone 3: User Profile, Logout & Primary safety action */}
+          {/* Zone 3: User Profile / Guest Badge, Logout or Sign-In & Primary safety action */}
           <div className="flex items-center gap-2 shrink-0">
-            <div
-              className="hidden sm:flex items-center gap-2 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-2.5 py-1.5 text-xs text-[#162033]"
-              title={googleUser.email}
-            >
-              {googleUser.photoURL ? (
-                <img
-                  src={googleUser.photoURL}
-                  alt={googleUser.displayName}
-                  className="h-6 w-6 rounded-full object-cover"
-                  referrerPolicy="no-referrer"
-                />
-              ) : (
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#3B5BDB] text-[11px] font-bold text-white">
-                  {googleUser.displayName.charAt(0).toUpperCase()}
+            {isGuestMode ? (
+              <>
+                <span className="hidden sm:inline-flex items-center rounded-xl border border-[#BCE3D8] bg-[#F0FDF9] px-2.5 py-1.5 text-xs font-semibold text-[#0F766E]">
+                  Guest Mode
                 </span>
-              )}
-              <span className="max-w-[120px] truncate font-medium">
-                {googleUser.displayName}
-              </span>
-            </div>
+                <button
+                  type="button"
+                  onClick={handleExitGuestMode}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-2 text-xs font-semibold text-[#3B5BDB] transition-colors hover:bg-[#EEF4FF] whitespace-nowrap shrink-0"
+                >
+                  เข้าสู่ระบบ Google
+                </button>
+              </>
+            ) : googleUser ? (
+              <>
+                <div
+                  className="hidden sm:flex items-center gap-2 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-2.5 py-1.5 text-xs text-[#162033]"
+                  title={googleUser.email}
+                >
+                  {googleUser.photoURL ? (
+                    <img
+                      src={googleUser.photoURL}
+                      alt={googleUser.displayName}
+                      className="h-6 w-6 rounded-full object-cover"
+                      referrerPolicy="no-referrer"
+                    />
+                  ) : (
+                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#3B5BDB] text-[11px] font-bold text-white">
+                      {googleUser.displayName.charAt(0).toUpperCase()}
+                    </span>
+                  )}
+                  <span className="max-w-[120px] truncate font-medium">
+                    {googleUser.displayName}
+                  </span>
+                </div>
 
-            <button
-              type="button"
-              onClick={handleGoogleSignOut}
-              disabled={authLoading}
-              title="ออกจากระบบ"
-              aria-label="ออกจากระบบ"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-2 text-xs font-medium text-[#4A5873] transition-colors hover:bg-[#EEF4FF] hover:text-[#162033] disabled:opacity-60 whitespace-nowrap shrink-0"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              <span className="hidden md:inline">ออกจากระบบ</span>
-            </button>
+                <button
+                  type="button"
+                  onClick={handleGoogleSignOut}
+                  disabled={authLoading}
+                  title="ออกจากระบบ"
+                  aria-label="ออกจากระบบ"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-2 text-xs font-medium text-[#4A5873] transition-colors hover:bg-[#EEF4FF] hover:text-[#162033] disabled:opacity-60 whitespace-nowrap shrink-0"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  <span className="hidden md:inline">ออกจากระบบ</span>
+                </button>
+              </>
+            ) : null}
 
             <button
               type="button"
@@ -972,36 +1038,40 @@ export default function App() {
               />
             ) : (
               <div className="mx-auto max-w-5xl space-y-6">
-                {/* Quiet 2-Step Progress + Back action */}
-                <div className="no-print flex flex-wrap items-center justify-between gap-2 text-xs text-[#4A5873]">
-                  <div className="flex items-center gap-2">
-                    <span className={pipelineStep === 'input' ? 'font-semibold text-[#3B5BDB]' : ''}>
-                      1. เล่าเรื่อง
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <span className={pipelineStep === 'result' ? 'font-semibold text-[#3B5BDB]' : ''}>
-                      2. แผนภาพ & พื้นที่ปลอดภัย
-                    </span>
-                  </div>
+                {/* Quiet 2-Step Progress + Back action (hidden in Guest manual-only mode) */}
+                {!isGuestMode && (
+                  <div className="no-print flex flex-wrap items-center justify-between gap-2 text-xs text-[#4A5873]">
+                    <div className="flex items-center gap-2">
+                      <span className={pipelineStep === 'input' ? 'font-semibold text-[#3B5BDB]' : ''}>
+                        1. เล่าเรื่อง
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className={pipelineStep === 'result' ? 'font-semibold text-[#3B5BDB]' : ''}>
+                        2. แผนภาพ & พื้นที่ปลอดภัย
+                      </span>
+                    </div>
 
-                  <div className="flex items-center gap-3">
-                    {consent.lowStimulationMode && (
-                      <span className="font-medium text-[#B45309]">โหมดสงบ</span>
-                    )}
-                    {pipelineStep === 'result' && (
-                      <button
-                        type="button"
-                        onClick={() => setPipelineStep('input')}
-                        className="font-medium text-[#3B5BDB] hover:underline"
-                      >
-                        ← แก้ไขเรื่องที่เล่า
-                      </button>
-                    )}
+                    <div className="flex items-center gap-3">
+                      {consent.lowStimulationMode && (
+                        <span className="font-medium text-[#B45309]">โหมดสงบ</span>
+                      )}
+                      {pipelineStep === 'result' && (
+                        <button
+                          type="button"
+                          onClick={() => setPipelineStep('input')}
+                          className="font-medium text-[#3B5BDB] hover:underline"
+                        >
+                          ← แก้ไขเรื่องที่เล่า
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
+                )}
 
-                {pipelineStep === 'input' && (
+                {(isGuestMode || pipelineStep === 'input') && (
                   <VoiceTextInput
+                    isGuestMode={isGuestMode}
+                    onExitGuestMode={handleExitGuestMode}
                     text={rawText}
                     onTextChange={setRawText}
                     inputMethod={inputMethod}
@@ -1014,7 +1084,7 @@ export default function App() {
                     onQuotaUpdated={(partial) =>
                       setQuota((prev) => (prev ? { ...prev, ...partial } : prev))
                     }
-                    canUseCloud={consent.consentCloudAnonymizedCbt}
+                    canUseCloud={!isGuestMode && consent.consentCloudAnonymizedCbt}
                     isAnalyzing={isAnalyzing}
                     apiError={apiError}
                     autoDeidPreviewCount={deidResult.piiCount}
@@ -1040,7 +1110,7 @@ export default function App() {
                   />
                 )}
 
-                {pipelineStep === 'result' && displayedCbt && editedCbtResult && (
+                {!isGuestMode && pipelineStep === 'result' && displayedCbt && editedCbtResult && (
                   <div className="space-y-5">
                     <CbtCycleSvg
                       reflection={displayedCbt}
@@ -1181,6 +1251,7 @@ export default function App() {
               setActiveTab('reflect');
               setPipelineStep('input');
             }}
+            isGuestMode={isGuestMode}
             googleUser={googleUser}
             hasGmailToken={hasGmailToken}
             authLoading={authLoading}
@@ -1197,6 +1268,8 @@ export default function App() {
             stats={stats}
             quota={quota}
             onWipeAllData={handleWipeAllData}
+            isGuestMode={isGuestMode}
+            onExitGuestMode={handleExitGuestMode}
             googleUser={googleUser}
             hasGmailToken={hasGmailToken}
             authLoading={authLoading}
@@ -1207,7 +1280,7 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'superadmin' && isSuperAdmin && (
+        {!isGuestMode && activeTab === 'superadmin' && isSuperAdmin && googleUser && (
           <SuperadminPanel
             superadminEmail={googleUser.email || SUPERADMIN_EMAIL}
             requests={superadminRequests}
@@ -1232,7 +1305,7 @@ export default function App() {
       <nav
         aria-label="เมนูหลักมือถือ"
         className={`no-print fixed bottom-0 left-0 right-0 z-30 grid h-16 ${
-          isSuperAdmin ? 'grid-cols-5' : 'grid-cols-4'
+          !isGuestMode && isSuperAdmin ? 'grid-cols-5' : 'grid-cols-4'
         } border-t border-[#DCE4F2] bg-white/95 backdrop-blur-md md:hidden`}
       >
         <button
@@ -1243,7 +1316,7 @@ export default function App() {
           }`}
         >
           <PenLine className="h-5 w-5" />
-          <span>คิดอะไร</span>
+          <span>{isGuestMode ? 'บันทึกเอง' : 'คิดอะไร'}</span>
         </button>
         <button
           type="button"
@@ -1265,7 +1338,7 @@ export default function App() {
           <Info className="h-5 w-5" />
           <span>เกี่ยวกับแอป</span>
         </button>
-        {isSuperAdmin && (
+        {!isGuestMode && isSuperAdmin && (
           <button
             type="button"
             onClick={() => setActiveTab('superadmin')}

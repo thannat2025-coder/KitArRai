@@ -1,0 +1,133 @@
+{
+  "entities": {
+    "AccessRequest": {
+      "title": "AccessRequest",
+      "description": "Stores Google user access requests awaiting or having received Superadmin approval.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the applicant",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Applicant Google email address",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "emailLower": {
+          "type": "string",
+          "format": "email",
+          "description": "Lowercase normalized Google email address",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name from Google profile",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Profile photo URL or empty string",
+          "maxLength": 500
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"],
+          "description": "Current access approval status",
+          "maxLength": 16
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional Superadmin review note",
+          "maxLength": 300
+        },
+        "reviewedBy": {
+          "type": "string",
+          "description": "Superadmin email who reviewed the request, or empty string if pending",
+          "maxLength": 254
+        },
+        "requestedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when access was first requested"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest update or review"
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "emailLower",
+        "displayName",
+        "photoURL",
+        "status",
+        "note",
+        "reviewedBy",
+        "requestedAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted admin records keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the admin",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified email address of the admin",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "role": {
+          "type": "string",
+          "enum": ["superadmin"],
+          "description": "Admin privilege level",
+          "maxLength": 20
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin role was assigned"
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "role",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/accessRequests/{userId}": {
+      "schema": {
+        "$ref": "#/entities/AccessRequest"
+      },
+      "description": "Applicant access requests keyed by applicant Firebase Auth UID."
+    },
+    "/admins/{adminId}": {
+      "schema": {
+        "$ref": "#/entities/AdminRecord"
+      },
+      "description": "Trusted admin records keyed by Firebase Auth UID."
+    }
+  }
+}

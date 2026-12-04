@@ -4,10 +4,11 @@ import {
   CheckCircle2,
   Compass,
   Info,
-  KeyRound,
+  LogOut,
   PenLine,
   PhoneCall,
   Save,
+  ShieldCheck,
 } from 'lucide-react';
 import type {
   BroadEmotionalNeed,
@@ -49,21 +50,24 @@ import {
 } from './components/LocalHistoryAndExport';
 import { WhatWeStoreView } from './components/WhatWeStoreView';
 import { OfflineIndicator } from './components/PWAControls';
-import { ApiKeySettingsModal } from './components/ApiKeySettingsModal';
-import {
-  GeminiByokError,
-  composeVisualWithByokGemini,
-  getUserGeminiApiKey,
-  reflectWithByokGemini,
-} from './lib/byokGemini';
+import { AuthGateView, type AuthGateState } from './components/AuthGateView';
+import { SuperadminPanel } from './components/SuperadminPanel';
 import {
   googleSignIn,
   googleSignOut,
   initAuth,
+  isSuperAdminUser,
+  SUPERADMIN_EMAIL,
   type GoogleUserSummary,
 } from './lib/googleAuth';
+import {
+  subscribeAllAccessRequests,
+  subscribeApplicantAccess,
+  type AccessRequestRecord,
+  type AccessRequestStatus,
+} from './lib/accessControl';
 
-type ActiveTab = 'reflect' | 'history' | 'privacy';
+type ActiveTab = 'reflect' | 'history' | 'privacy' | 'superadmin';
 type PipelineStep = 'input' | 'result';
 
 export default function App() {
@@ -99,28 +103,26 @@ export default function App() {
   const [stats, setStats] = useState<LocalPrivacyStats>(() => loadLocalPrivacyStats());
   const [quota, setQuota] = useState<QuotaStatus | null>(null);
 
-  // BYOK Gemini API Key state (stored exclusively in localStorage under 'user_gemini_api_key')
-  const [userApiKey, setUserApiKey] = useState<string>(() => getUserGeminiApiKey());
-  const [showApiKeyModal, setShowApiKeyModal] = useState<boolean>(() => !getUserGeminiApiKey());
-  const [apiKeyModalError, setApiKeyModalError] = useState<string | null>(null);
-
-  const openApiKeyModal = useCallback((reason?: string) => {
-    setApiKeyModalError(reason ?? null);
-    setShowApiKeyModal(true);
-  }, []);
-
-  const handleUserApiKeyChanged = useCallback((nextKey: string) => {
-    setUserApiKey(nextKey);
-    setApiKeyModalError(null);
-    setApiError(null);
-    setVisualError(null);
-  }, []);
-
-  // Google / Gmail OAuth state (token stays strictly in RAM inside googleAuth.ts)
+  // Firebase Google Auth & Firestore Access Control state
+  const [authChecking, setAuthChecking] = useState(true);
   const [googleUser, setGoogleUser] = useState<GoogleUserSummary | null>(null);
   const [hasGmailToken, setHasGmailToken] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [accessStatus, setAccessStatus] = useState<'checking' | AccessRequestStatus>('checking');
+  const [accessRecord, setAccessRecord] = useState<AccessRequestRecord | null>(null);
+  const [superadminRequests, setSuperadminRequests] = useState<AccessRequestRecord[]>([]);
+  const [superadminLoadError, setSuperadminLoadError] = useState<string | null>(null);
+
+  const isSuperAdmin = useMemo(
+    () => Boolean(googleUser && isSuperAdminUser(googleUser.email, googleUser.emailVerified)),
+    [googleUser]
+  );
+
+  const pendingRequestCount = useMemo(
+    () => superadminRequests.filter((r) => r.status === 'pending').length,
+    [superadminRequests]
+  );
 
   useEffect(() => {
     loadEncryptedHistory().then(setHistory);
@@ -136,14 +138,58 @@ export default function App() {
         setGoogleUser(user);
         setHasGmailToken(hasToken);
         setAuthError(null);
+        setAuthChecking(false);
       },
       () => {
         setGoogleUser(null);
         setHasGmailToken(false);
+        setAccessRecord(null);
+        setAccessStatus('checking');
+        setSuperadminRequests([]);
+        setAuthChecking(false);
       }
     );
     return () => unsubscribe();
   }, []);
+
+  useEffect(() => {
+    if (!googleUser) {
+      setAccessRecord(null);
+      setAccessStatus('checking');
+      setSuperadminRequests([]);
+      setSuperadminLoadError(null);
+      return;
+    }
+
+    if (isSuperAdminUser(googleUser.email, googleUser.emailVerified)) {
+      setAccessStatus('approved');
+      setAccessRecord(null);
+      setSuperadminLoadError(null);
+      const unsubList = subscribeAllAccessRequests(
+        (items) => {
+          setSuperadminRequests(items);
+          setSuperadminLoadError(null);
+        },
+        (msg) => {
+          setSuperadminLoadError(msg);
+        }
+      );
+      return () => unsubList();
+    }
+
+    setAccessStatus('checking');
+    const unsubApplicant = subscribeApplicantAccess(
+      googleUser,
+      (status, record) => {
+        setAccessStatus(status);
+        setAccessRecord(record);
+      },
+      (msg) => {
+        setAuthError(msg);
+      }
+    );
+    return () => unsubApplicant();
+  }, [googleUser]);
 
   const handleGoogleSignIn = useCallback(async () => {
     setAuthLoading(true);
@@ -180,6 +226,10 @@ export default function App() {
       await googleSignOut();
       setGoogleUser(null);
       setHasGmailToken(false);
+      setAccessRecord(null);
+      setAccessStatus('checking');
+      setSuperadminRequests([]);
+      setActiveTab('reflect');
     } catch {
       setAuthError('ออกจากระบบไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
     } finally {
@@ -333,26 +383,8 @@ export default function App() {
     };
 
     try {
-      const currentKey = getUserGeminiApiKey();
-
-      // 1. If Cloud/AI processing is disabled and no device AI, fall back to offline template
-      if (!consent?.consentCloudAnonymizedCbt) {
-        if (consent?.consentDeviceGemini) {
-          const deviceReflection = await reflectWithDeviceGemini(
-            effectiveDeid.anonymizedText,
-            mode
-          );
-          if (deviceReflection) {
-            applyReflectionResult(deviceReflection);
-            return;
-          }
-        }
-        handleUseLocalOnlyTemplate(effectiveRaw);
-        return;
-      }
-
-      // 2. If user hasn't set a BYOK key yet but enabled on-device Gemini and device supports it, try device Gemini first
-      if (!currentKey && consent?.consentDeviceGemini) {
+      // 1. Prefer Gemini built directly into the user's device when permitted & available
+      if (consent?.consentDeviceGemini !== false) {
         const deviceReflection = await reflectWithDeviceGemini(
           effectiveDeid.anonymizedText,
           mode
@@ -363,20 +395,58 @@ export default function App() {
         }
       }
 
-      // 3. Call Gemini SDK directly using user's BYOK key from localStorage ('user_gemini_api_key')
-      const reflection = await reflectWithByokGemini(effectiveDeid.anonymizedText, mode);
-      applyReflectionResult(reflection);
-    } catch (err) {
-      if (err instanceof GeminiByokError) {
-        setApiError(err.message);
-        if (err.shouldOpenModal) {
-          openApiKeyModal(err.message);
-        }
-      } else {
-        setApiError(
-          'ไม่สามารถเชื่อมต่อ Gemini API ได้ในขณะนี้ คุณยังกดจัดโครงสร้างบนเครื่องเองแบบออฟไลน์ได้'
-        );
+      // 2. If Cloud processing is disabled and device Gemini isn't available, use local template
+      if (!consent?.consentCloudAnonymizedCbt) {
+        handleUseLocalOnlyTemplate(effectiveRaw);
+        return;
       }
+
+      // 3. Server-side Gemini API call
+      const resp = await fetch('/api/cbt/reflect', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          anonymizedText: effectiveDeid.anonymizedText,
+          mode,
+        }),
+      });
+      const data = await resp.json();
+
+      if (!resp.ok) {
+        if (data.circuitBreaker) {
+          setInputSafety({
+            level: 3,
+            checkpoint: 'input_raw',
+            category: 'crisis_self_harm',
+            confidence: 0.99,
+            matchedSignals: ['Server secondary safety guard'],
+            failSafeTriggered: false,
+            otherHarmDetected: false,
+            disableImagery: true,
+            limitReflectionDepth: true,
+            triggerCircuitBreaker: true,
+            repeatedModerateTrend: false,
+            guidanceMessage: data.error,
+          });
+          return;
+        }
+        setApiError(
+          data.error ||
+            'ไม่สามารถเชื่อมต่อระบบวิเคราะห์ได้ในขณะนี้ คุณยังเลือกจัดโครงสร้างบนเครื่องเองได้ทันที'
+        );
+        return;
+      }
+
+      const reflection = data.reflection as CbtReflectionResult;
+      if (data.quota) {
+        setQuota((prev) => (prev ? { ...prev, ...data.quota } : prev));
+      }
+
+      applyReflectionResult(reflection);
+    } catch {
+      setApiError(
+        'ไม่สามารถเชื่อมต่ออินเทอร์เน็ตหรือเซิร์ฟเวอร์ได้ คุณยังกดจัดโครงสร้างบนเครื่องเองแบบออฟไลน์ได้'
+      );
     } finally {
       setIsAnalyzing(false);
     }
@@ -403,27 +473,7 @@ export default function App() {
       'กำลังต้องการพื้นที่สงบและกำลังใจ';
 
     try {
-      const currentKey = getUserGeminiApiKey();
-
-      if (!consent?.consentCloudAnonymizedCbt) {
-        if (consent?.consentDeviceGemini) {
-          const deviceTheme = await composeVisualWithDeviceGemini(
-            safeSourceText,
-            editedCbtResult.broad_emotional_need
-          );
-          if (deviceTheme) {
-            setEditedCbtResult((prev) =>
-              prev ? { ...prev, story_theme: deviceTheme, ai_source: 'device_gemini' } : prev
-            );
-            return;
-          }
-        }
-        const localTheme = inferStoryThemeFromText(safeSourceText);
-        setEditedCbtResult((prev) => (prev ? { ...prev, story_theme: localTheme } : prev));
-        return;
-      }
-
-      if (!currentKey && consent?.consentDeviceGemini) {
+      if (consent?.consentDeviceGemini !== false) {
         const deviceTheme = await composeVisualWithDeviceGemini(
           safeSourceText,
           editedCbtResult.broad_emotional_need
@@ -436,30 +486,43 @@ export default function App() {
         }
       }
 
-      const byokTheme = await composeVisualWithByokGemini(
-        safeSourceText,
-        editedCbtResult.broad_emotional_need,
-        editedCbtResult.story_theme?.scene_key
-      );
+      if (!consent?.consentCloudAnonymizedCbt) {
+        const localTheme = inferStoryThemeFromText(safeSourceText);
+        setEditedCbtResult((prev) => (prev ? { ...prev, story_theme: localTheme } : prev));
+        return;
+      }
+
+      const resp = await fetch('/api/visual/compose', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          anonymizedText: safeSourceText,
+          broadEmotionalNeed: editedCbtResult.broad_emotional_need,
+          previousSceneKey: editedCbtResult.story_theme?.scene_key,
+        }),
+      });
+      const data = await resp.json();
+
+      if (!resp.ok) {
+        setVisualError(data.error || 'ไม่สามารถสร้างภาพด้วย Gemini ฟรีได้ในขณะนี้');
+        return;
+      }
+
+      if (data.quota) {
+        setQuota((prev) => (prev ? { ...prev, ...data.quota } : prev));
+      }
 
       setEditedCbtResult((prev) =>
         prev
           ? {
               ...prev,
-              story_theme: byokTheme,
-              ai_source: 'user_byok_gemini',
+              story_theme: data.story_theme,
+              ai_source: 'free_cloud_gemini',
             }
           : prev
       );
-    } catch (err) {
-      if (err instanceof GeminiByokError) {
-        setVisualError(err.message);
-        if (err.shouldOpenModal) {
-          openApiKeyModal(err.message);
-        }
-      } else {
-        setVisualError('ไม่สามารถเชื่อมต่อเพื่อสร้างภาพใหม่ได้ในขณะนี้ กรุณาลองอีกครั้ง');
-      }
+    } catch {
+      setVisualError('ไม่สามารถเชื่อมต่อเพื่อสร้างภาพใหม่ได้ในขณะนี้ กรุณาลองอีกครั้ง');
     } finally {
       setIsRegeneratingVisual(false);
     }
@@ -623,22 +686,68 @@ export default function App() {
     lowStimulationMode: Boolean(consent?.lowStimulationMode),
   });
 
+  if (authChecking || !googleUser || (!isSuperAdmin && accessStatus !== 'approved')) {
+    const gateState: AuthGateState =
+      authChecking || (googleUser && accessStatus === 'checking')
+        ? 'checking'
+        : !googleUser
+          ? 'unauthenticated'
+          : accessStatus === 'rejected'
+            ? 'rejected'
+            : 'pending';
+
+    return (
+      <>
+        <AuthGateView
+          gateState={gateState}
+          googleUser={googleUser}
+          accessRecord={accessRecord}
+          authLoading={authLoading}
+          authError={authError}
+          onGoogleSignIn={handleGoogleSignIn}
+          onGoogleSignOut={handleGoogleSignOut}
+          onOpenEmergency={() => setShowEmergencyModal(true)}
+        />
+        {showEmergencyModal && (
+          <CrisisUi
+            isModal
+            onClose={() => setShowEmergencyModal(false)}
+            onHotlineTap={handleHotlineTap}
+          />
+        )}
+        <OfflineIndicator />
+      </>
+    );
+  }
+
   if (!consent) {
     return (
       <div className="min-h-screen bg-[#F4F7FB]">
-        <div className="mx-auto flex max-w-4xl justify-end px-4 pt-4 sm:px-6">
+        <div className="mx-auto flex max-w-4xl items-center justify-end gap-3 px-4 pt-4 sm:px-6">
+          <div className="flex items-center gap-2 rounded-xl border border-[#DCE4F2] bg-white px-3 py-1.5 text-xs text-[#162033]">
+            {googleUser.photoURL ? (
+              <img
+                src={googleUser.photoURL}
+                alt={googleUser.displayName}
+                className="h-6 w-6 rounded-full object-cover"
+                referrerPolicy="no-referrer"
+              />
+            ) : (
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#3B5BDB] text-[11px] font-bold text-white">
+                {googleUser.displayName.charAt(0).toUpperCase()}
+              </span>
+            )}
+            <span className="max-w-[160px] truncate font-medium">{googleUser.displayName}</span>
+          </div>
+
           <button
             type="button"
-            onClick={() => openApiKeyModal()}
-            aria-label="ตั้งค่า Gemini API Key"
-            className={`inline-flex min-h-[38px] items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
-              userApiKey
-                ? 'border-[#A7F3D0] bg-[#ECFDF5] text-[#0F766E] hover:bg-[#D1FAE5]'
-                : 'border-[#FDE68A] bg-[#FFFBEB] text-[#B45309] hover:bg-[#FEF3C7]'
-            }`}
+            onClick={handleGoogleSignOut}
+            disabled={authLoading}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#DCE4F2] bg-white px-3 py-1.5 text-xs font-medium text-[#4A5873] hover:bg-[#F1F5F9] disabled:opacity-60"
           >
-            <KeyRound className="h-3.5 w-3.5" />
-            <span>{userApiKey ? 'API Key พร้อมใช้' : 'ตั้งค่า API Key'}</span>
+            <LogOut className="h-3.5 w-3.5" />
+            <span>ออกจากระบบ</span>
           </button>
         </div>
 
@@ -659,13 +768,6 @@ export default function App() {
             onHotlineTap={handleHotlineTap}
           />
         )}
-        <ApiKeySettingsModal
-          isOpen={showApiKeyModal}
-          currentKey={userApiKey}
-          errorMessage={apiKeyModalError}
-          onClose={() => setShowApiKeyModal(false)}
-          onKeyChanged={handleUserApiKeyChanged}
-        />
         <OfflineIndicator />
       </div>
     );
@@ -720,23 +822,60 @@ export default function App() {
             >
               ข้อมูลเกี่ยวกับแอป
             </button>
+            {isSuperAdmin && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('superadmin')}
+                className={`inline-flex items-center gap-1.5 py-1 transition-colors whitespace-nowrap shrink-0 ${
+                  activeTab === 'superadmin'
+                    ? 'text-[#162033] underline underline-offset-8 decoration-2 decoration-[#3B5BDB]'
+                    : 'hover:text-[#162033]'
+                }`}
+              >
+                <ShieldCheck className="h-4 w-4 text-[#0F766E]" />
+                <span>จัดการสิทธิ์</span>
+                {pendingRequestCount > 0 && (
+                  <span className="rounded-md bg-[#B45309] px-1.5 py-0.5 text-[10px] font-bold text-white">
+                    {pendingRequestCount}
+                  </span>
+                )}
+              </button>
+            )}
           </nav>
 
-          {/* Zone 3: Top-right API Key Settings & Primary safety action */}
+          {/* Zone 3: User Profile, Logout & Primary safety action */}
           <div className="flex items-center gap-2 shrink-0">
+            <div
+              className="hidden sm:flex items-center gap-2 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-2.5 py-1.5 text-xs text-[#162033]"
+              title={googleUser.email}
+            >
+              {googleUser.photoURL ? (
+                <img
+                  src={googleUser.photoURL}
+                  alt={googleUser.displayName}
+                  className="h-6 w-6 rounded-full object-cover"
+                  referrerPolicy="no-referrer"
+                />
+              ) : (
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#3B5BDB] text-[11px] font-bold text-white">
+                  {googleUser.displayName.charAt(0).toUpperCase()}
+                </span>
+              )}
+              <span className="max-w-[120px] truncate font-medium">
+                {googleUser.displayName}
+              </span>
+            </div>
+
             <button
               type="button"
-              onClick={() => openApiKeyModal()}
-              title={userApiKey ? 'แก้ไขหรือลบ Gemini API Key' : 'กรอก Gemini API Key'}
-              aria-label="ตั้งค่า Gemini API Key"
-              className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                userApiKey
-                  ? 'border-[#DCE4F2] bg-[#F8FAFD] text-[#162033] hover:bg-[#EEF4FF]'
-                  : 'border-[#FDE68A] bg-[#FFFBEB] text-[#B45309] hover:bg-[#FEF3C7]'
-              }`}
+              onClick={handleGoogleSignOut}
+              disabled={authLoading}
+              title="ออกจากระบบ"
+              aria-label="ออกจากระบบ"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-2 text-xs font-medium text-[#4A5873] transition-colors hover:bg-[#EEF4FF] hover:text-[#162033] disabled:opacity-60 whitespace-nowrap shrink-0"
             >
-              <KeyRound className={`h-4 w-4 ${userApiKey ? 'text-[#0F766E]' : 'text-[#B45309]'}`} />
-              <span className="hidden sm:inline">API Key</span>
+              <LogOut className="h-3.5 w-3.5" />
+              <span className="hidden md:inline">ออกจากระบบ</span>
             </button>
 
             <button
@@ -813,7 +952,6 @@ export default function App() {
                     canSaveHistory={Boolean(consent.consentLocalEncryptedHistory)}
                     onSaveDirectThoughtRecord={handleSaveDirectThoughtRecord}
                     onOpenTherapistForm={() => setActiveTab('history')}
-                    onOpenApiKeyModal={openApiKeyModal}
                   />
                 )}
 
@@ -982,6 +1120,14 @@ export default function App() {
             onGoogleSignOut={handleGoogleSignOut}
           />
         )}
+
+        {activeTab === 'superadmin' && isSuperAdmin && (
+          <SuperadminPanel
+            superadminEmail={googleUser.email || SUPERADMIN_EMAIL}
+            requests={superadminRequests}
+            loadError={superadminLoadError}
+          />
+        )}
       </main>
 
       <footer className="no-print mx-auto mt-10 max-w-6xl border-t border-[#DCE4F2] px-4 pt-5 text-xs text-[#64748B] sm:px-6 hidden md:flex md:items-center md:justify-between">
@@ -999,7 +1145,9 @@ export default function App() {
 
       <nav
         aria-label="เมนูหลักมือถือ"
-        className="no-print fixed bottom-0 left-0 right-0 z-30 grid h-16 grid-cols-4 border-t border-[#DCE4F2] bg-white/95 backdrop-blur-md md:hidden"
+        className={`no-print fixed bottom-0 left-0 right-0 z-30 grid h-16 ${
+          isSuperAdmin ? 'grid-cols-5' : 'grid-cols-4'
+        } border-t border-[#DCE4F2] bg-white/95 backdrop-blur-md md:hidden`}
       >
         <button
           type="button"
@@ -1031,6 +1179,20 @@ export default function App() {
           <Info className="h-5 w-5" />
           <span>เกี่ยวกับแอป</span>
         </button>
+        {isSuperAdmin && (
+          <button
+            type="button"
+            onClick={() => setActiveTab('superadmin')}
+            className={`relative flex flex-col items-center justify-center gap-1 text-[11px] font-medium ${
+              activeTab === 'superadmin' ? 'text-[#3B5BDB]' : 'text-[#0F766E]'
+            }`}
+          >
+            <ShieldCheck className="h-5 w-5" />
+            <span>
+              อนุมัติ{pendingRequestCount > 0 ? ` (${pendingRequestCount})` : ''}
+            </span>
+          </button>
+        )}
         <button
           type="button"
           onClick={() => setShowEmergencyModal(true)}
@@ -1048,14 +1210,6 @@ export default function App() {
           onHotlineTap={handleHotlineTap}
         />
       )}
-
-      <ApiKeySettingsModal
-        isOpen={showApiKeyModal}
-        currentKey={userApiKey}
-        errorMessage={apiKeyModalError}
-        onClose={() => setShowApiKeyModal(false)}
-        onKeyChanged={handleUserApiKeyChanged}
-      />
 
       <OfflineIndicator />
     </div>

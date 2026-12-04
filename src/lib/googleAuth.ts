@@ -4,9 +4,11 @@ import {
   GoogleAuthProvider,
   onAuthStateChanged,
   signInWithPopup,
+  signOut,
   type User,
 } from 'firebase/auth';
-import firebaseConfig from '../../firebase-applet-config.json';
+import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import defaultFirebaseConfig from '../../firebase-applet-config.json';
 
 export const SCOPES = [
   'https://www.googleapis.com/auth/userinfo.email',
@@ -14,8 +16,43 @@ export const SCOPES = [
   'https://www.googleapis.com/auth/gmail.send',
 ];
 
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
+export const SUPERADMIN_EMAIL = 'thannat2025@gmail.com';
+
+export const UNAUTHORIZED_EMAIL_MESSAGE =
+  'ขออภัย บัญชีอีเมลนี้ไม่ได้รับอนุญาตให้เข้าใช้งานระบบ';
+
+export function isSuperAdminUser(
+  email: string | null | undefined,
+  emailVerified?: boolean | null
+): boolean {
+  const normalized = (email ?? '').trim().toLowerCase();
+  if (!normalized || emailVerified !== true) return false;
+  return normalized === SUPERADMIN_EMAIL.toLowerCase();
+}
+
+const firebaseConfig = {
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || defaultFirebaseConfig.apiKey,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || defaultFirebaseConfig.authDomain,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || defaultFirebaseConfig.projectId,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || defaultFirebaseConfig.appId,
+  storageBucket: defaultFirebaseConfig.storageBucket,
+  messagingSenderId: defaultFirebaseConfig.messagingSenderId,
+};
+
+export const app = initializeApp(firebaseConfig);
+export const db = getFirestore(app, defaultFirebaseConfig.firestoreDatabaseId);
+export const auth = getAuth(app);
+
+async function testConnection() {
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('the client is offline')) {
+      console.error('Please check your Firebase configuration.');
+    }
+  }
+}
+void testConnection();
 
 const provider = new GoogleAuthProvider();
 for (const scope of SCOPES) {
@@ -30,6 +67,7 @@ let cachedAccessToken: string | null = null;
 export interface GoogleUserSummary {
   uid: string;
   email: string;
+  emailVerified: boolean;
   displayName: string;
   photoURL: string | null;
 }
@@ -38,6 +76,7 @@ export function toGoogleUserSummary(user: User): GoogleUserSummary {
   return {
     uid: user.uid,
     email: user.email || '',
+    emailVerified: user.emailVerified,
     displayName: user.displayName || user.email || 'ผู้ใช้งาน Google',
     photoURL: user.photoURL,
   };
@@ -50,7 +89,6 @@ export function initAuth(
   return onAuthStateChanged(auth, (user) => {
     if (user) {
       if (!isSigningIn && !cachedAccessToken) {
-        // User session restored from Firebase Auth, token requires interactive refresh if sending email
         onAuthSuccess?.(toGoogleUserSummary(user), false);
       } else {
         onAuthSuccess?.(toGoogleUserSummary(user), Boolean(cachedAccessToken));
@@ -70,13 +108,10 @@ export async function googleSignIn(): Promise<{
   try {
     const result = await signInWithPopup(auth, provider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
-    if (!credential?.accessToken) {
-      throw new Error('ไม่สามารถรับสิทธิ์เชื่อมต่อ Gmail ได้ กรุณาลองใหม่อีกครั้ง');
-    }
-    cachedAccessToken = credential.accessToken;
+    cachedAccessToken = credential?.accessToken ?? null;
     return {
       user: toGoogleUserSummary(result.user),
-      accessToken: cachedAccessToken,
+      accessToken: cachedAccessToken ?? '',
     };
   } finally {
     isSigningIn = false;
@@ -85,7 +120,7 @@ export async function googleSignIn(): Promise<{
 
 export async function googleSignOut(): Promise<void> {
   cachedAccessToken = null;
-  await auth.signOut();
+  await signOut(auth);
 }
 
 export function getAccessToken(): string | null {

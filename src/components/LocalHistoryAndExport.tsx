@@ -29,12 +29,13 @@ interface LocalHistoryAndExportProps {
   onDeleteEntry: (id: string) => void;
   onStartNew: () => void;
   isGuestMode?: boolean;
-  googleUser: GoogleUserSummary | null;
-  hasGmailToken: boolean;
-  authLoading: boolean;
-  authError: string | null;
-  onRequestGoogleSignIn: () => Promise<void>;
-  onTokenExpired: () => void;
+  hideGmailExport?: boolean;
+  googleUser?: GoogleUserSummary | null;
+  hasGmailToken?: boolean;
+  authLoading?: boolean;
+  authError?: string | null;
+  onRequestGoogleSignIn?: () => Promise<void>;
+  onTokenExpired?: () => void;
 }
 
 const PERIOD_LABELS: Record<DiaryPeriod, string> = {
@@ -562,10 +563,11 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
   onDeleteEntry,
   onStartNew,
   isGuestMode = false,
-  googleUser,
-  hasGmailToken,
-  authLoading,
-  authError,
+  hideGmailExport = false,
+  googleUser = null,
+  hasGmailToken = false,
+  authLoading = false,
+  authError = null,
   onRequestGoogleSignIn,
   onTokenExpired,
 }) => {
@@ -694,7 +696,7 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการส่งอีเมล';
       if (msg === 'TOKEN_MISSING' || msg === 'TOKEN_EXPIRED') {
-        onTokenExpired();
+        onTokenExpired?.();
         setGmailError('สิทธิ์การส่ง Gmail หมดอายุหรือยังไม่ได้ยืนยันในเซสชันนี้ กรุณากดยืนยันบัญชี Google ด้านล่างแล้วลองส่งอีกครั้ง');
       } else {
         setGmailError(msg);
@@ -752,7 +754,7 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
               <FileText className="h-4 w-4" />
               ส่งออกตาราง (.TXT)
             </button>
-            {!isGuestMode && (
+            {!isGuestMode && !hideGmailExport && (
               <button
                 type="button"
                 onClick={openGmailConfirmModal}
@@ -1198,7 +1200,7 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
       )}
 
       {/* Explicit Confirmation Modal for Gmail Send */}
-      {!isGuestMode && showGmailModal && (
+      {!isGuestMode && !hideGmailExport && showGmailModal && (
         <div
           className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
           role="dialog"
@@ -1230,7 +1232,7 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
               </button>
             </div>
 
-            {(!googleUser || !hasGmailToken) && (
+            {(!googleUser || !hasGmailToken) && onRequestGoogleSignIn && (
               <div className="mt-4 rounded-2xl border border-[#C7D4F4] bg-[#EEF4FF]/70 p-4">
                 <p className="text-xs font-medium text-[#162033]">
                   {googleUser

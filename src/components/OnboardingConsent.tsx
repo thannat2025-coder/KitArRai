@@ -25,13 +25,13 @@ interface OnboardingConsentProps {
   onOpenEmergency: () => void;
   isGuestMode?: boolean;
   onExitGuestMode?: () => void;
-  googleUser: GoogleUserSummary | null;
-  hasGmailToken: boolean;
-  authLoading: boolean;
-  authError: string | null;
-  onGoogleSignIn: () => Promise<void>;
-  onAuthorizeGmail: () => Promise<void>;
-  onGoogleSignOut: () => Promise<void>;
+  googleUser?: GoogleUserSummary | null;
+  hasGmailToken?: boolean;
+  authLoading?: boolean;
+  authError?: string | null;
+  onGoogleSignIn?: () => Promise<void>;
+  onAuthorizeGmail?: () => Promise<void>;
+  onGoogleSignOut?: () => Promise<void>;
 }
 
 export const OnboardingConsent: React.FC<OnboardingConsentProps> = ({
@@ -39,10 +39,10 @@ export const OnboardingConsent: React.FC<OnboardingConsentProps> = ({
   onOpenEmergency,
   isGuestMode = false,
   onExitGuestMode,
-  googleUser,
-  hasGmailToken,
-  authLoading,
-  authError,
+  googleUser = null,
+  hasGmailToken = false,
+  authLoading = false,
+  authError = null,
   onGoogleSignIn,
   onAuthorizeGmail,
   onGoogleSignOut,
@@ -72,7 +72,7 @@ export const OnboardingConsent: React.FC<OnboardingConsentProps> = ({
     setGeminiAuthorizing(true);
     setGeminiDownloadPct(null);
     try {
-      if (!googleUser) {
+      if (!googleUser && onGoogleSignIn) {
         await onGoogleSignIn();
       }
       setDeviceGeminiAllowed(true);
@@ -206,7 +206,7 @@ export const OnboardingConsent: React.FC<OnboardingConsentProps> = ({
         </div>
       </div>
 
-      {/* Google Account & Device Gemini Connection Card (Hidden in Guest Mode) */}
+      {/* Google Account & Device Gemini Connection Card (Hidden when login is disabled or in Guest Mode) */}
       {isGuestMode ? (
         <section className="mb-5 rounded-3xl border border-[#BCE3D8] bg-[#F0FDF9] p-5 shadow-sm">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -229,7 +229,7 @@ export const OnboardingConsent: React.FC<OnboardingConsentProps> = ({
             )}
           </div>
         </section>
-      ) : (
+      ) : onGoogleSignIn ? (
       <section className="mb-5 rounded-3xl border border-[#DCE4F2] bg-white p-6 sm:p-7 shadow-sm">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex items-start gap-3">
@@ -278,22 +278,24 @@ export const OnboardingConsent: React.FC<OnboardingConsentProps> = ({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                {!hasGmailToken && (
+                {!hasGmailToken && onAuthorizeGmail && (
                   <GoogleSignInButton
                     onClick={onAuthorizeGmail}
                     disabled={authLoading}
                     label={authLoading ? 'กำลังยืนยันสิทธิ์...' : 'ยืนยันสิทธิ์ส่ง Gmail'}
                   />
                 )}
-                <button
-                  type="button"
-                  onClick={onGoogleSignOut}
-                  disabled={authLoading}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#DCE4F2] bg-white px-3.5 py-2 text-xs font-medium text-[#4A5873] hover:bg-[#F1F5F9] disabled:opacity-60"
-                >
-                  <LogOut className="h-3.5 w-3.5" />
-                  ออกจากระบบ
-                </button>
+                {onGoogleSignOut && (
+                  <button
+                    type="button"
+                    onClick={onGoogleSignOut}
+                    disabled={authLoading}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#DCE4F2] bg-white px-3.5 py-2 text-xs font-medium text-[#4A5873] hover:bg-[#F1F5F9] disabled:opacity-60"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    ออกจากระบบ
+                  </button>
+                )}
               </div>
             </div>
           ) : (
@@ -304,13 +306,15 @@ export const OnboardingConsent: React.FC<OnboardingConsentProps> = ({
                   ลงชื่อเข้าใช้เพื่อเชื่อมบัญชีเจ้าของเครื่องและส่งรายงาน Gmail
                 </p>
               </div>
-              <div className="shrink-0">
-                <GoogleSignInButton
-                  onClick={onGoogleSignIn}
-                  disabled={authLoading || geminiAuthorizing}
-                  label={authLoading ? 'กำลังเชื่อมต่อ Google...' : 'ลงชื่อเข้าใช้ด้วย Google'}
-                />
-              </div>
+              {onGoogleSignIn && (
+                <div className="shrink-0">
+                  <GoogleSignInButton
+                    onClick={onGoogleSignIn}
+                    disabled={authLoading || geminiAuthorizing}
+                    label={authLoading ? 'กำลังเชื่อมต่อ Google...' : 'ลงชื่อเข้าใช้ด้วย Google'}
+                  />
+                </div>
+              )}
             </div>
           )}
 
@@ -378,7 +382,7 @@ export const OnboardingConsent: React.FC<OnboardingConsentProps> = ({
           )}
         </div>
       </section>
-      )}
+      ) : null}
 
       {/* Unified Consent Form */}
       <form onSubmit={handleSubmit} className="space-y-5">

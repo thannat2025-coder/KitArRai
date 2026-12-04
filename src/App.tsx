@@ -4,11 +4,9 @@ import {
   CheckCircle2,
   Compass,
   Info,
-  LogOut,
   PenLine,
   PhoneCall,
   Save,
-  ShieldCheck,
 } from 'lucide-react';
 import type {
   BroadEmotionalNeed,
@@ -54,26 +52,8 @@ import {
 } from './components/LocalHistoryAndExport';
 import { WhatWeStoreView } from './components/WhatWeStoreView';
 import { OfflineIndicator } from './components/PWAControls';
-import { AuthGateView, type AuthGateState } from './components/AuthGateView';
-import { SuperadminPanel } from './components/SuperadminPanel';
-import {
-  authorizeGmailSend,
-  formatFirebaseAuthError,
-  googleSignIn,
-  googleSignOut,
-  initAuth,
-  isSuperAdminUser,
-  SUPERADMIN_EMAIL,
-  type GoogleUserSummary,
-} from './lib/googleAuth';
-import {
-  subscribeAllAccessRequests,
-  subscribeApplicantAccess,
-  type AccessRequestRecord,
-  type AccessRequestStatus,
-} from './lib/accessControl';
 
-type ActiveTab = 'reflect' | 'history' | 'privacy' | 'superadmin';
+type ActiveTab = 'reflect' | 'history' | 'privacy';
 type PipelineStep = 'input' | 'result';
 
 export default function App() {
@@ -110,31 +90,6 @@ export default function App() {
   const [stats, setStats] = useState<LocalPrivacyStats>(() => loadLocalPrivacyStats());
   const [quota, setQuota] = useState<QuotaStatus | null>(null);
 
-  // Firebase Google Auth & Firestore Access Control state
-  const [isGuestMode, setIsGuestMode] = useState(false);
-  const [authChecking, setAuthChecking] = useState(true);
-  const [googleUser, setGoogleUser] = useState<GoogleUserSummary | null>(null);
-  const [hasGmailToken, setHasGmailToken] = useState(false);
-  const [authLoading, setAuthLoading] = useState(false);
-  const [authError, setAuthError] = useState<string | null>(null);
-  const [accessStatus, setAccessStatus] = useState<'checking' | 'error' | AccessRequestStatus>(
-    'checking'
-  );
-  const [accessRetryNonce, setAccessRetryNonce] = useState(0);
-  const [accessRecord, setAccessRecord] = useState<AccessRequestRecord | null>(null);
-  const [superadminRequests, setSuperadminRequests] = useState<AccessRequestRecord[]>([]);
-  const [superadminLoadError, setSuperadminLoadError] = useState<string | null>(null);
-
-  const isSuperAdmin = useMemo(
-    () => Boolean(googleUser && isSuperAdminUser(googleUser.email, googleUser.emailVerified)),
-    [googleUser]
-  );
-
-  const pendingRequestCount = useMemo(
-    () => superadminRequests.filter((r) => r.status === 'pending').length,
-    [superadminRequests]
-  );
-
   useEffect(() => {
     loadEncryptedHistory().then(setHistory);
     fetch('/api/config/status')
@@ -143,170 +98,9 @@ export default function App() {
       .catch(() => {
         // Offline fallback
       });
-
-    const unsubscribe = initAuth(
-      (user, hasToken) => {
-        setGoogleUser(user);
-        setHasGmailToken(hasToken);
-        setAuthError(null);
-        setAuthChecking(false);
-      },
-      () => {
-        setGoogleUser(null);
-        setHasGmailToken(false);
-        setAccessRecord(null);
-        setAccessStatus('checking');
-        setSuperadminRequests([]);
-        setAuthChecking(false);
-      },
-      (initErrMsg) => {
-        setAuthError(initErrMsg);
-        setAuthChecking(false);
-      }
-    );
-    return () => unsubscribe();
   }, []);
 
-  const authUid = googleUser?.uid ?? '';
-  const authEmail = googleUser?.email ?? '';
-  const authEmailVerified = googleUser?.emailVerified ?? false;
-
-  useEffect(() => {
-    if (!authUid) {
-      setAccessRecord(null);
-      setAccessStatus('checking');
-      setSuperadminRequests([]);
-      setSuperadminLoadError(null);
-      return;
-    }
-
-    if (isSuperAdminUser(authEmail, authEmailVerified)) {
-      setAccessStatus('approved');
-      setAccessRecord(null);
-      setSuperadminLoadError(null);
-      const unsubList = subscribeAllAccessRequests(
-        (items) => {
-          setSuperadminRequests(items);
-          setSuperadminLoadError(null);
-        },
-        (msg) => {
-          setSuperadminLoadError(msg);
-        }
-      );
-      return () => unsubList();
-    }
-
-    if (!googleUser) return;
-
-    setAccessStatus('checking');
-    setAuthError(null);
-    const unsubApplicant = subscribeApplicantAccess(
-      googleUser,
-      (status, record) => {
-        setAccessStatus(status);
-        setAccessRecord(record);
-        setAuthError(null);
-      },
-      (msg) => {
-        setAuthError(msg);
-        setAccessStatus('error');
-      }
-    );
-    return () => unsubApplicant();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authUid, authEmail, authEmailVerified, accessRetryNonce]);
-
-  const handleGoogleSignIn = useCallback(async () => {
-    setAuthLoading(true);
-    setAuthError(null);
-    try {
-      const res = await googleSignIn();
-      setIsGuestMode(false);
-      setGoogleUser((prev) => (prev?.uid === res.user.uid ? prev : res.user));
-    } catch (err: unknown) {
-      setAuthError(formatFirebaseAuthError(err));
-    } finally {
-      setAuthLoading(false);
-    }
-  }, []);
-
-  const handleEnterGuestMode = useCallback(() => {
-    setIsGuestMode(true);
-    setAuthError(null);
-    setApiError(null);
-    setVisualError(null);
-    setEditedCbtResult(null);
-    setPipelineStep('input');
-    setActiveTab('reflect');
-  }, []);
-
-  const handleExitGuestMode = useCallback(() => {
-    setIsGuestMode(false);
-    setAuthError(null);
-    setApiError(null);
-    setVisualError(null);
-    setPipelineStep('input');
-    setActiveTab('reflect');
-  }, []);
-
-  const handleAuthorizeGmail = useCallback(async () => {
-    setAuthLoading(true);
-    setAuthError(null);
-    try {
-      const res = await authorizeGmailSend();
-      setGoogleUser((prev) => (prev?.uid === res.user.uid ? prev : res.user));
-      setHasGmailToken(Boolean(res.accessToken));
-    } catch (err: unknown) {
-      setAuthError(formatFirebaseAuthError(err));
-    } finally {
-      setAuthLoading(false);
-    }
-  }, []);
-
-  const handleGoogleSignOut = useCallback(async () => {
-    setAuthLoading(true);
-    setAuthError(null);
-    try {
-      await googleSignOut();
-      setGoogleUser(null);
-      setHasGmailToken(false);
-      setAccessRecord(null);
-      setAccessStatus('checking');
-      setSuperadminRequests([]);
-      setActiveTab('reflect');
-    } catch {
-      setAuthError('ออกจากระบบไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
-    } finally {
-      setAuthLoading(false);
-    }
-  }, []);
-
-  // Derive the signed-in user's own name/email handle so self-mentions are always masked
-  const profileMaskedWords = useMemo(() => {
-    if (!googleUser) return [];
-    const tokens = new Set<string>();
-    const addToken = (val: string) => {
-      const clean = val.trim();
-      if (clean.length >= 2 && !['google', 'gmail', 'ผู้ใช้งาน'].includes(clean.toLowerCase())) {
-        tokens.add(clean);
-      }
-    };
-    if (googleUser.displayName) {
-      for (const part of googleUser.displayName.split(/\s+/)) {
-        addToken(part);
-      }
-    }
-    if (googleUser.email) {
-      const localPart = googleUser.email.split('@')[0] || '';
-      addToken(localPart);
-    }
-    return Array.from(tokens);
-  }, [googleUser]);
-
-  const effectiveCustomMaskedWords = useMemo(
-    () => Array.from(new Set([...profileMaskedWords, ...customMaskedWords])),
-    [profileMaskedWords, customMaskedWords]
-  );
+  const effectiveCustomMaskedWords = customMaskedWords;
 
   // Automatic On-Device De-identification in RAM (zero manual verification step)
   const deidResult = useMemo(
@@ -416,10 +210,6 @@ export default function App() {
 
   // Direct submission: Auto Safety Gate + Auto On-Device De-id -> Device Gemini first, then Cloud Gemini fallback
   const handleAutoReflectSubmit = async (overrideText?: string) => {
-    if (isGuestMode) {
-      setApiError('โหมด Guest ใช้งานได้เฉพาะบันทึก Thought Record ด้วยตนเองเท่านั้น ไม่สามารถเชื่อม AI ได้');
-      return;
-    }
     setApiError(null);
     const effectiveRaw = typeof overrideText === 'string' ? overrideText : rawText;
     const effectiveDeid =
@@ -538,10 +328,6 @@ export default function App() {
   };
 
   const handleRegenerateVisual = async () => {
-    if (isGuestMode) {
-      setVisualError('โหมด Guest ไม่สามารถเชื่อมต่อระบบสร้างภาพด้วย AI ได้');
-      return;
-    }
     if (!editedCbtResult) return;
     setVisualError(null);
     setIsRegeneratingVisual(true);
@@ -752,9 +538,6 @@ export default function App() {
 
   const handleWipeAllData = async () => {
     await wipeAllLocalData();
-    await googleSignOut().catch(() => {});
-    setGoogleUser(null);
-    setHasGmailToken(false);
     setHistory([]);
     setStats(loadLocalPrivacyStats());
     setConsent(null);
@@ -778,108 +561,12 @@ export default function App() {
     lowStimulationMode: Boolean(consent?.lowStimulationMode),
   });
 
-  if (!isGuestMode && (authChecking || !googleUser || (!isSuperAdmin && accessStatus !== 'approved'))) {
-    const gateState: AuthGateState =
-      authChecking || (googleUser && accessStatus === 'checking')
-        ? 'checking'
-        : !googleUser
-          ? 'unauthenticated'
-          : accessStatus === 'error'
-            ? 'error'
-            : accessStatus === 'rejected'
-              ? 'rejected'
-              : 'pending';
-
-    return (
-      <>
-        <AuthGateView
-          gateState={gateState}
-          googleUser={googleUser}
-          accessRecord={accessRecord}
-          authLoading={authLoading}
-          authError={authError}
-          onGoogleSignIn={handleGoogleSignIn}
-          onGoogleSignOut={handleGoogleSignOut}
-          onRetryAccessCheck={() => {
-            setAuthError(null);
-            setAccessStatus('checking');
-            setAccessRetryNonce((n) => n + 1);
-          }}
-          onEnterGuestMode={handleEnterGuestMode}
-          onOpenEmergency={() => setShowEmergencyModal(true)}
-        />
-        {showEmergencyModal && (
-          <CrisisUi
-            isModal
-            onClose={() => setShowEmergencyModal(false)}
-            onHotlineTap={handleHotlineTap}
-          />
-        )}
-        <OfflineIndicator />
-      </>
-    );
-  }
-
   if (!consent) {
     return (
       <div className="min-h-screen bg-[#F4F7FB]">
-        <div className="mx-auto flex max-w-4xl items-center justify-end gap-3 px-4 pt-4 sm:px-6">
-          {isGuestMode ? (
-            <>
-              <span className="rounded-xl border border-[#BCE3D8] bg-[#F0FDF9] px-3 py-1.5 text-xs font-semibold text-[#0F766E]">
-                Guest Mode (บันทึกเองเท่านั้น)
-              </span>
-              <button
-                type="button"
-                onClick={handleExitGuestMode}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#DCE4F2] bg-white px-3 py-1.5 text-xs font-medium text-[#3B5BDB] hover:bg-[#EEF4FF]"
-              >
-                เข้าสู่ระบบด้วย Google
-              </button>
-            </>
-          ) : googleUser ? (
-            <>
-              <div className="flex items-center gap-2 rounded-xl border border-[#DCE4F2] bg-white px-3 py-1.5 text-xs text-[#162033]">
-                {googleUser.photoURL ? (
-                  <img
-                    src={googleUser.photoURL}
-                    alt={googleUser.displayName}
-                    className="h-6 w-6 rounded-full object-cover"
-                    referrerPolicy="no-referrer"
-                  />
-                ) : (
-                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#3B5BDB] text-[11px] font-bold text-white">
-                    {googleUser.displayName.charAt(0).toUpperCase()}
-                  </span>
-                )}
-                <span className="max-w-[160px] truncate font-medium">{googleUser.displayName}</span>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleGoogleSignOut}
-                disabled={authLoading}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#DCE4F2] bg-white px-3 py-1.5 text-xs font-medium text-[#4A5873] hover:bg-[#F1F5F9] disabled:opacity-60"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                <span>ออกจากระบบ</span>
-              </button>
-            </>
-          ) : null}
-        </div>
-
         <OnboardingConsent
           onComplete={handleCompleteOnboarding}
           onOpenEmergency={() => setShowEmergencyModal(true)}
-          isGuestMode={isGuestMode}
-          onExitGuestMode={handleExitGuestMode}
-          googleUser={googleUser}
-          hasGmailToken={hasGmailToken}
-          authLoading={authLoading}
-          authError={authError}
-          onGoogleSignIn={handleGoogleSignIn}
-          onAuthorizeGmail={handleAuthorizeGmail}
-          onGoogleSignOut={handleGoogleSignOut}
         />
         {showEmergencyModal && (
           <CrisisUi
@@ -918,7 +605,7 @@ export default function App() {
                   : 'hover:text-[#162033]'
               }`}
             >
-              {isGuestMode ? 'บันทึก Thought Record' : 'คิดและสะท้อนใจ'}
+              คิดและสะท้อนใจ
             </button>
             <button
               type="button"
@@ -942,79 +629,10 @@ export default function App() {
             >
               ข้อมูลเกี่ยวกับแอป
             </button>
-            {!isGuestMode && isSuperAdmin && (
-              <button
-                type="button"
-                onClick={() => setActiveTab('superadmin')}
-                className={`inline-flex items-center gap-1.5 py-1 transition-colors whitespace-nowrap shrink-0 ${
-                  activeTab === 'superadmin'
-                    ? 'text-[#162033] underline underline-offset-8 decoration-2 decoration-[#3B5BDB]'
-                    : 'hover:text-[#162033]'
-                }`}
-              >
-                <ShieldCheck className="h-4 w-4 text-[#0F766E]" />
-                <span>จัดการสิทธิ์</span>
-                {pendingRequestCount > 0 && (
-                  <span className="rounded-md bg-[#B45309] px-1.5 py-0.5 text-[10px] font-bold text-white">
-                    {pendingRequestCount}
-                  </span>
-                )}
-              </button>
-            )}
           </nav>
 
-          {/* Zone 3: User Profile / Guest Badge, Logout or Sign-In & Primary safety action */}
+          {/* Zone 3: Primary safety action */}
           <div className="flex items-center gap-2 shrink-0">
-            {isGuestMode ? (
-              <>
-                <span className="hidden sm:inline-flex items-center rounded-xl border border-[#BCE3D8] bg-[#F0FDF9] px-2.5 py-1.5 text-xs font-semibold text-[#0F766E]">
-                  Guest Mode
-                </span>
-                <button
-                  type="button"
-                  onClick={handleExitGuestMode}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-2 text-xs font-semibold text-[#3B5BDB] transition-colors hover:bg-[#EEF4FF] whitespace-nowrap shrink-0"
-                >
-                  เข้าสู่ระบบ Google
-                </button>
-              </>
-            ) : googleUser ? (
-              <>
-                <div
-                  className="hidden sm:flex items-center gap-2 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-2.5 py-1.5 text-xs text-[#162033]"
-                  title={googleUser.email}
-                >
-                  {googleUser.photoURL ? (
-                    <img
-                      src={googleUser.photoURL}
-                      alt={googleUser.displayName}
-                      className="h-6 w-6 rounded-full object-cover"
-                      referrerPolicy="no-referrer"
-                    />
-                  ) : (
-                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#3B5BDB] text-[11px] font-bold text-white">
-                      {googleUser.displayName.charAt(0).toUpperCase()}
-                    </span>
-                  )}
-                  <span className="max-w-[120px] truncate font-medium">
-                    {googleUser.displayName}
-                  </span>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={handleGoogleSignOut}
-                  disabled={authLoading}
-                  title="ออกจากระบบ"
-                  aria-label="ออกจากระบบ"
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-2 text-xs font-medium text-[#4A5873] transition-colors hover:bg-[#EEF4FF] hover:text-[#162033] disabled:opacity-60 whitespace-nowrap shrink-0"
-                >
-                  <LogOut className="h-3.5 w-3.5" />
-                  <span className="hidden md:inline">ออกจากระบบ</span>
-                </button>
-              </>
-            ) : null}
-
             <button
               type="button"
               onClick={() => setShowEmergencyModal(true)}
@@ -1038,40 +656,36 @@ export default function App() {
               />
             ) : (
               <div className="mx-auto max-w-5xl space-y-6">
-                {/* Quiet 2-Step Progress + Back action (hidden in Guest manual-only mode) */}
-                {!isGuestMode && (
-                  <div className="no-print flex flex-wrap items-center justify-between gap-2 text-xs text-[#4A5873]">
-                    <div className="flex items-center gap-2">
-                      <span className={pipelineStep === 'input' ? 'font-semibold text-[#3B5BDB]' : ''}>
-                        1. เล่าเรื่อง
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span className={pipelineStep === 'result' ? 'font-semibold text-[#3B5BDB]' : ''}>
-                        2. แผนภาพ & พื้นที่ปลอดภัย
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                      {consent.lowStimulationMode && (
-                        <span className="font-medium text-[#B45309]">โหมดสงบ</span>
-                      )}
-                      {pipelineStep === 'result' && (
-                        <button
-                          type="button"
-                          onClick={() => setPipelineStep('input')}
-                          className="font-medium text-[#3B5BDB] hover:underline"
-                        >
-                          ← แก้ไขเรื่องที่เล่า
-                        </button>
-                      )}
-                    </div>
+                {/* Quiet 2-Step Progress + Back action */}
+                <div className="no-print flex flex-wrap items-center justify-between gap-2 text-xs text-[#4A5873]">
+                  <div className="flex items-center gap-2">
+                    <span className={pipelineStep === 'input' ? 'font-semibold text-[#3B5BDB]' : ''}>
+                      1. เล่าเรื่อง
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className={pipelineStep === 'result' ? 'font-semibold text-[#3B5BDB]' : ''}>
+                      2. แผนภาพ & พื้นที่ปลอดภัย
+                    </span>
                   </div>
-                )}
 
-                {(isGuestMode || pipelineStep === 'input') && (
+                  <div className="flex items-center gap-3">
+                    {consent.lowStimulationMode && (
+                      <span className="font-medium text-[#B45309]">โหมดสงบ</span>
+                    )}
+                    {pipelineStep === 'result' && (
+                      <button
+                        type="button"
+                        onClick={() => setPipelineStep('input')}
+                        className="font-medium text-[#3B5BDB] hover:underline"
+                      >
+                        ← แก้ไขเรื่องที่เล่า
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {pipelineStep === 'input' && (
                   <VoiceTextInput
-                    isGuestMode={isGuestMode}
-                    onExitGuestMode={handleExitGuestMode}
                     text={rawText}
                     onTextChange={setRawText}
                     inputMethod={inputMethod}
@@ -1084,7 +698,7 @@ export default function App() {
                     onQuotaUpdated={(partial) =>
                       setQuota((prev) => (prev ? { ...prev, ...partial } : prev))
                     }
-                    canUseCloud={!isGuestMode && consent.consentCloudAnonymizedCbt}
+                    canUseCloud={consent.consentCloudAnonymizedCbt}
                     isAnalyzing={isAnalyzing}
                     apiError={apiError}
                     autoDeidPreviewCount={deidResult.piiCount}
@@ -1110,7 +724,7 @@ export default function App() {
                   />
                 )}
 
-                {!isGuestMode && pipelineStep === 'result' && displayedCbt && editedCbtResult && (
+                {pipelineStep === 'result' && displayedCbt && editedCbtResult && (
                   <div className="space-y-5">
                     <CbtCycleSvg
                       reflection={displayedCbt}
@@ -1251,13 +865,7 @@ export default function App() {
               setActiveTab('reflect');
               setPipelineStep('input');
             }}
-            isGuestMode={isGuestMode}
-            googleUser={googleUser}
-            hasGmailToken={hasGmailToken}
-            authLoading={authLoading}
-            authError={authError}
-            onRequestGoogleSignIn={handleAuthorizeGmail}
-            onTokenExpired={() => setHasGmailToken(false)}
+            hideGmailExport
           />
         )}
 
@@ -1268,23 +876,7 @@ export default function App() {
             stats={stats}
             quota={quota}
             onWipeAllData={handleWipeAllData}
-            isGuestMode={isGuestMode}
-            onExitGuestMode={handleExitGuestMode}
-            googleUser={googleUser}
-            hasGmailToken={hasGmailToken}
-            authLoading={authLoading}
-            authError={authError}
-            onGoogleSignIn={handleGoogleSignIn}
-            onAuthorizeGmail={handleAuthorizeGmail}
-            onGoogleSignOut={handleGoogleSignOut}
-          />
-        )}
-
-        {!isGuestMode && activeTab === 'superadmin' && isSuperAdmin && googleUser && (
-          <SuperadminPanel
-            superadminEmail={googleUser.email || SUPERADMIN_EMAIL}
-            requests={superadminRequests}
-            loadError={superadminLoadError}
+            hideGoogleAccount
           />
         )}
       </main>
@@ -1304,9 +896,7 @@ export default function App() {
 
       <nav
         aria-label="เมนูหลักมือถือ"
-        className={`no-print fixed bottom-0 left-0 right-0 z-30 grid h-16 ${
-          !isGuestMode && isSuperAdmin ? 'grid-cols-5' : 'grid-cols-4'
-        } border-t border-[#DCE4F2] bg-white/95 backdrop-blur-md md:hidden`}
+        className="no-print fixed bottom-0 left-0 right-0 z-30 grid h-16 grid-cols-4 border-t border-[#DCE4F2] bg-white/95 backdrop-blur-md md:hidden"
       >
         <button
           type="button"
@@ -1316,7 +906,7 @@ export default function App() {
           }`}
         >
           <PenLine className="h-5 w-5" />
-          <span>{isGuestMode ? 'บันทึกเอง' : 'คิดอะไร'}</span>
+          <span>คิดอะไร</span>
         </button>
         <button
           type="button"
@@ -1338,20 +928,6 @@ export default function App() {
           <Info className="h-5 w-5" />
           <span>เกี่ยวกับแอป</span>
         </button>
-        {!isGuestMode && isSuperAdmin && (
-          <button
-            type="button"
-            onClick={() => setActiveTab('superadmin')}
-            className={`relative flex flex-col items-center justify-center gap-1 text-[11px] font-medium ${
-              activeTab === 'superadmin' ? 'text-[#3B5BDB]' : 'text-[#0F766E]'
-            }`}
-          >
-            <ShieldCheck className="h-5 w-5" />
-            <span>
-              อนุมัติ{pendingRequestCount > 0 ? ` (${pendingRequestCount})` : ''}
-            </span>
-          </button>
-        )}
         <button
           type="button"
           onClick={() => setShowEmergencyModal(true)}

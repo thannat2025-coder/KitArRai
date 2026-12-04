@@ -27,14 +27,15 @@ interface WhatWeStoreViewProps {
   quota: QuotaStatus | null;
   onWipeAllData: () => Promise<void>;
   isGuestMode?: boolean;
+  hideGoogleAccount?: boolean;
   onExitGuestMode?: () => void;
-  googleUser: GoogleUserSummary | null;
-  hasGmailToken: boolean;
-  authLoading: boolean;
-  authError: string | null;
-  onGoogleSignIn: () => Promise<void>;
-  onAuthorizeGmail: () => Promise<void>;
-  onGoogleSignOut: () => Promise<void>;
+  googleUser?: GoogleUserSummary | null;
+  hasGmailToken?: boolean;
+  authLoading?: boolean;
+  authError?: string | null;
+  onGoogleSignIn?: () => Promise<void>;
+  onAuthorizeGmail?: () => Promise<void>;
+  onGoogleSignOut?: () => Promise<void>;
 }
 
 const APP_FEATURES: {
@@ -113,11 +114,12 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
   quota,
   onWipeAllData,
   isGuestMode = false,
+  hideGoogleAccount = false,
   onExitGuestMode,
-  googleUser,
-  hasGmailToken,
-  authLoading,
-  authError,
+  googleUser = null,
+  hasGmailToken = false,
+  authLoading = false,
+  authError = null,
   onGoogleSignIn,
   onAuthorizeGmail,
   onGoogleSignOut,
@@ -167,7 +169,7 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
                 : 'text-[#4A5873] hover:text-[#162033]'
             }`}
           >
-            ความเป็นส่วนตัว & Gmail
+            {hideGoogleAccount ? 'ความเป็นส่วนตัว' : 'ความเป็นส่วนตัว & Gmail'}
           </button>
         </div>
       </div>
@@ -388,6 +390,7 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
             </div>
           </div>
 
+          {!hideGoogleAccount && (
           <div className="rounded-3xl border border-[#DCE4F2] bg-white p-6 shadow-sm">
             <div className="flex items-start gap-3">
               <Mail className="mt-0.5 h-5 w-5 shrink-0 text-[#3B5BDB]" />
@@ -445,22 +448,24 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    {!hasGmailToken && (
+                    {!hasGmailToken && onAuthorizeGmail && (
                       <GoogleSignInButton
                         onClick={onAuthorizeGmail}
                         disabled={authLoading}
                         label={authLoading ? 'กำลังยืนยัน...' : 'ยืนยันสิทธิ์ส่ง Gmail'}
                       />
                     )}
-                    <button
-                      type="button"
-                      onClick={onGoogleSignOut}
-                      disabled={authLoading}
-                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#DCE4F2] bg-white px-3.5 py-2 text-xs font-medium text-[#4A5873] hover:bg-[#F1F5F9] disabled:opacity-60"
-                    >
-                      <LogOut className="h-3.5 w-3.5" />
-                      ออกจากระบบ
-                    </button>
+                    {onGoogleSignOut && (
+                      <button
+                        type="button"
+                        onClick={onGoogleSignOut}
+                        disabled={authLoading}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#DCE4F2] bg-white px-3.5 py-2 text-xs font-medium text-[#4A5873] hover:bg-[#F1F5F9] disabled:opacity-60"
+                      >
+                        <LogOut className="h-3.5 w-3.5" />
+                        ออกจากระบบ
+                      </button>
+                    )}
                   </div>
                 </div>
               ) : (
@@ -468,11 +473,13 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
                   <span className="text-xs text-[#4A5873]">
                     ยังไม่ได้เชื่อมต่อบัญชี Google (Gmail)
                   </span>
-                  <GoogleSignInButton
-                    onClick={onGoogleSignIn}
-                    disabled={authLoading}
-                    label={authLoading ? 'กำลังเชื่อมต่อ...' : 'ลงชื่อเข้าใช้ด้วย Google'}
-                  />
+                  {onGoogleSignIn && (
+                    <GoogleSignInButton
+                      onClick={onGoogleSignIn}
+                      disabled={authLoading}
+                      label={authLoading ? 'กำลังเชื่อมต่อ...' : 'ลงชื่อเข้าใช้ด้วย Google'}
+                    />
+                  )}
                 </div>
               )}
 
@@ -481,6 +488,7 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
               )}
             </div>
           </div>
+          )}
 
           <div className="rounded-3xl border border-[#FECACA] bg-white p-6 shadow-sm">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">

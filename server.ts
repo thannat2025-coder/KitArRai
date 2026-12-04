@@ -4,6 +4,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import { deidentifyCbtResult, deidentifyThaiText } from './src/lib/deidentify';
 
 dotenv.config();
 
@@ -546,7 +547,11 @@ async function startServer() {
       return;
     }
 
-    if (hasServerHighRiskSignal(anonymizedText)) {
+    // Server-side defense-in-depth de-identification before any Gemini call
+    const serverDeid = deidentifyThaiText(anonymizedText, { enableSecondPass: true });
+    const safeInputText = serverDeid.anonymizedText.trim();
+
+    if (hasServerHighRiskSignal(safeInputText)) {
       res.status(422).json({
         circuitBreaker: true,
         error: 'ตรวจพบสัญญาณความเสี่ยงสูง ระบบหยุดการประมวลผลอัตโนมัติ กรุณาติดต่อสายด่วน 1323 หรือ 1669',
@@ -561,7 +566,7 @@ async function startServer() {
 
       const { text: rawText } = await generateStructuredJsonWithFreeGemini(
         ai,
-        `ข้อความที่ผ่านการปิดบังตัวตนอัตโนมัติแล้ว:\n"""\n${anonymizedText.trim()}\n"""`,
+        `ข้อความที่ผ่านการปิดบังตัวตนอัตโนมัติแล้ว:\n"""\n${safeInputText}\n"""`,
         systemInstruction,
         CBT_RESPONSE_SCHEMA
       );
@@ -631,10 +636,13 @@ async function startServer() {
       parsed.ai_source = 'free_cloud_gemini';
       parsed.limitedMode = mode === 'limited';
 
+      // Post-AI scrub: guarantee no names/PII survive in the returned CBT summary
+      const scrubbedReflection = deidentifyCbtResult(parsed);
+
       bucket.llmCount += 1;
 
       res.json({
-        reflection: parsed,
+        reflection: scrubbedReflection,
         quota: {
           cloudLlmUsedToday: bucket.llmCount,
           cloudLlmDailyLimit: DAILY_LLM_LIMIT,
@@ -675,7 +683,10 @@ async function startServer() {
       return;
     }
 
-    if (hasServerHighRiskSignal(anonymizedText)) {
+    const serverDeid = deidentifyThaiText(anonymizedText, { enableSecondPass: true });
+    const safeVisualText = serverDeid.anonymizedText.trim();
+
+    if (hasServerHighRiskSignal(safeVisualText)) {
       res.status(422).json({
         circuitBreaker: true,
         error: 'ตรวจพบสัญญาณความเสี่ยงสูง ระบบงดสร้างภาพอัตโนมัติ กรุณาติดต่อสายด่วน 1323',
@@ -694,13 +705,23 @@ async function startServer() {
 
       const { text: rawVisual } = await generateStructuredJsonWithFreeGemini(
         ai,
-        `บริบทเรื่องราว (ปิดบังตัวตนแล้ว):\n"""\n${anonymizedText.trim().slice(0, 1500)}\n"""\nความต้องการทางใจหลัก: ${broadEmotionalNeed || 'grounding'}\nฉากก่อนหน้า: ${previousSceneKey || 'none'}`,
+        `บริบทเรื่องราว (ปิดบังตัวตนแล้ว):\n"""\n${safeVisualText.slice(0, 1500)}\n"""\nความต้องการทางใจหลัก: ${broadEmotionalNeed || 'grounding'}\nฉากก่อนหน้า: ${previousSceneKey || 'none'}`,
         visualSystemInstruction,
         STORY_THEME_SCHEMA
       );
 
       const parsedTheme = JSON.parse(extractJsonObjectString(rawVisual));
       const sanitizedTheme = sanitizeStoryTheme(parsedTheme);
+      sanitizedTheme.title_th = deidentifyThaiText(sanitizedTheme.title_th, {
+        enableSecondPass: true,
+      }).anonymizedText;
+      sanitizedTheme.mood_caption_th = deidentifyThaiText(sanitizedTheme.mood_caption_th, {
+        enableSecondPass: true,
+      }).anonymizedText;
+      sanitizedTheme.visual_blueprint.focal_summary_th = deidentifyThaiText(
+        sanitizedTheme.visual_blueprint.focal_summary_th,
+        { enableSecondPass: true }
+      ).anonymizedText;
 
       bucket.visualCount += 1;
 

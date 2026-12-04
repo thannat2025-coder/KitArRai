@@ -29,7 +29,11 @@ import {
   saveReflectionEntry,
   wipeAllLocalData,
 } from './lib/cryptoStorage';
-import { deidentifyThaiText, rehydrateCbtResult } from './lib/deidentify';
+import {
+  deidentifyCbtResult,
+  deidentifyThaiText,
+  rehydrateCbtResult,
+} from './lib/deidentify';
 import { detectLocalCognitiveBiases, COGNITIVE_BIAS_PRESETS } from './lib/cognitiveBiases';
 import { composeVisualWithDeviceGemini, reflectWithDeviceGemini } from './lib/deviceGemini';
 import { evaluateLlmOutputSafety, runSafetyGateWithTimeout } from './lib/safetyGate';
@@ -91,7 +95,8 @@ export default function App() {
   const [isRegeneratingVisual, setIsRegeneratingVisual] = useState(false);
   const [visualError, setVisualError] = useState<string | null>(null);
   const [editedCbtResult, setEditedCbtResult] = useState<CbtReflectionResult | null>(null);
-  const [rehydrateEnabled, setRehydrateEnabled] = useState(true);
+  const [rehydrateEnabled, setRehydrateEnabled] = useState(false);
+  const [customMaskedWords, setCustomMaskedWords] = useState<string[]>([]);
   const [outputSafetyAlert, setOutputSafetyAlert] = useState<SafetyGateResult | null>(null);
   const [safePlaceSkipped, setSafePlaceSkipped] = useState(false);
   const [resonanceScore, setResonanceScore] = useState<number | null>(null);
@@ -237,16 +242,44 @@ export default function App() {
     }
   }, []);
 
+  // Derive the signed-in user's own name/email handle so self-mentions are always masked
+  const profileMaskedWords = useMemo(() => {
+    if (!googleUser) return [];
+    const tokens = new Set<string>();
+    const addToken = (val: string) => {
+      const clean = val.trim();
+      if (clean.length >= 2 && !['google', 'gmail', 'ผู้ใช้งาน'].includes(clean.toLowerCase())) {
+        tokens.add(clean);
+      }
+    };
+    if (googleUser.displayName) {
+      for (const part of googleUser.displayName.split(/\s+/)) {
+        addToken(part);
+      }
+    }
+    if (googleUser.email) {
+      const localPart = googleUser.email.split('@')[0] || '';
+      addToken(localPart);
+    }
+    return Array.from(tokens);
+  }, [googleUser]);
+
+  const effectiveCustomMaskedWords = useMemo(
+    () => Array.from(new Set([...profileMaskedWords, ...customMaskedWords])),
+    [profileMaskedWords, customMaskedWords]
+  );
+
   // Automatic On-Device De-identification in RAM (zero manual verification step)
   const deidResult = useMemo(
     () =>
       deidentifyThaiText(rawText, {
         enableSecondPass: true,
+        customMaskedWords: effectiveCustomMaskedWords,
       }),
-    [rawText]
+    [rawText, effectiveCustomMaskedWords]
   );
 
-  // Displayed CBT result (applying RAM-only local re-hydration when enabled)
+  // Displayed CBT result (anonymized by default; optional local-only RAM re-hydration)
   const displayedCbt = useMemo(() => {
     if (!editedCbtResult) return null;
     if (!rehydrateEnabled || Object.keys(deidResult.mappingTable).length === 0) {
@@ -278,7 +311,10 @@ export default function App() {
     const effectiveRaw = typeof overrideText === 'string' ? overrideText : rawText;
     const effectiveDeid =
       typeof overrideText === 'string'
-        ? deidentifyThaiText(effectiveRaw, { enableSecondPass: true })
+        ? deidentifyThaiText(effectiveRaw, {
+            enableSecondPass: true,
+            customMaskedWords: effectiveCustomMaskedWords,
+          })
         : deidResult;
 
     const limited = (inputSafety?.level ?? 0) >= 2 || Boolean(consent?.lowStimulationMode);
@@ -345,7 +381,10 @@ export default function App() {
     const effectiveRaw = typeof overrideText === 'string' ? overrideText : rawText;
     const effectiveDeid =
       typeof overrideText === 'string'
-        ? deidentifyThaiText(effectiveRaw, { enableSecondPass: true })
+        ? deidentifyThaiText(effectiveRaw, {
+            enableSecondPass: true,
+            customMaskedWords: effectiveCustomMaskedWords,
+          })
         : deidResult;
 
     const latestSafety = await runSafetyGateWithTimeout(effectiveRaw, 'input_raw');
@@ -360,7 +399,10 @@ export default function App() {
     const mode: 'standard' | 'limited' =
       latestSafety.level >= 2 || consent?.lowStimulationMode ? 'limited' : 'standard';
 
-    const applyReflectionResult = (reflection: CbtReflectionResult) => {
+    const applyReflectionResult = (reflectionRaw: CbtReflectionResult) => {
+      const reflection = deidentifyCbtResult(reflectionRaw, {
+        customMaskedWords: effectiveCustomMaskedWords,
+      });
       const outCheck = evaluateLlmOutputSafety(reflection);
       if (outCheck.level >= 2) {
         setOutputSafetyAlert(outCheck);
@@ -469,8 +511,10 @@ export default function App() {
       .trim();
 
     const safeSourceText =
-      deidentifyThaiText(storySummaryRaw || rawText, { enableSecondPass: true }).anonymizedText ||
-      'กำลังต้องการพื้นที่สงบและกำลังใจ';
+      deidentifyThaiText(storySummaryRaw || rawText, {
+        enableSecondPass: true,
+        customMaskedWords: effectiveCustomMaskedWords,
+      }).anonymizedText || 'กำลังต้องการพื้นที่สงบและกำลังใจ';
 
     try {
       if (consent?.consentDeviceGemini !== false) {
@@ -641,6 +685,7 @@ export default function App() {
 
   const handleResetSession = () => {
     setRawText('');
+    setCustomMaskedWords([]);
     setInputMethod('text');
     setSttConfidence(null);
     setInputSafety(null);
@@ -947,6 +992,20 @@ export default function App() {
                     isAnalyzing={isAnalyzing}
                     apiError={apiError}
                     autoDeidPreviewCount={deidResult.piiCount}
+                    deidResult={deidResult}
+                    customMaskedWords={customMaskedWords}
+                    effectiveCustomMaskedWords={effectiveCustomMaskedWords}
+                    onAddCustomMaskWord={(word) => {
+                      const clean = word.trim();
+                      if (clean.length >= 2) {
+                        setCustomMaskedWords((prev) =>
+                          prev.includes(clean) ? prev : [...prev, clean]
+                        );
+                      }
+                    }}
+                    onRemoveCustomMaskWord={(word) =>
+                      setCustomMaskedWords((prev) => prev.filter((w) => w !== word))
+                    }
                     onAutoReflectSubmit={handleAutoReflectSubmit}
                     onUseLocalOnlyTemplate={handleUseLocalOnlyTemplate}
                     canSaveHistory={Boolean(consent.consentLocalEncryptedHistory)}

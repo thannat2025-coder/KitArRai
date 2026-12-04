@@ -13,9 +13,13 @@ import {
   ClipboardPenLine,
   CheckCircle2,
   BookOpen,
+  Eye,
+  Plus,
+  X,
 } from 'lucide-react';
-import type { QuotaStatus, SafetyGateResult } from '../types/cbt';
+import type { DeidResult, QuotaStatus, SafetyGateResult } from '../types/cbt';
 import { runSafetyGateWithTimeout } from '../lib/safetyGate';
+import { deidentifyThaiText, ENTITY_TYPE_LABELS_TH } from '../lib/deidentify';
 import { COGNITIVE_BIAS_PRESETS } from '../lib/cognitiveBiases';
 
 interface SpeechRecognitionEventLike {
@@ -70,6 +74,11 @@ interface VoiceTextInputProps {
   isAnalyzing: boolean;
   apiError: string | null;
   autoDeidPreviewCount: number;
+  deidResult?: DeidResult;
+  customMaskedWords?: string[];
+  effectiveCustomMaskedWords?: string[];
+  onAddCustomMaskWord?: (word: string) => void;
+  onRemoveCustomMaskWord?: (word: string) => void;
   onAutoReflectSubmit: (overrideText?: string) => void;
   onUseLocalOnlyTemplate: (overrideText?: string) => void;
   canSaveHistory: boolean;
@@ -161,6 +170,11 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
   isAnalyzing,
   apiError,
   autoDeidPreviewCount,
+  deidResult,
+  customMaskedWords = [],
+  effectiveCustomMaskedWords = [],
+  onAddCustomMaskWord,
+  onRemoveCustomMaskWord,
   onAutoReflectSubmit,
   onUseLocalOnlyTemplate,
   canSaveHistory,
@@ -173,6 +187,8 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
   const [showCloudSttNotice, setShowCloudSttNotice] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [simulateTimeoutError, setSimulateTimeoutError] = useState(false);
+  const [showDeidPreview, setShowDeidPreview] = useState(false);
+  const [customWordInput, setCustomWordInput] = useState('');
 
   // 3-step guided story mode ("หากไม่รู้ว่าจะเริ่มเล่ายังไงให้กดปุ่มนี้")
   const [guidedMode, setGuidedMode] = useState(false);
@@ -270,6 +286,24 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
     }
     return parts.join('\n');
   }, [stepSituation, stepFeelThink, stepCoping]);
+
+  const guidedDeidResult = useMemo(
+    () =>
+      guidedMode
+        ? deidentifyThaiText(assembledGuidedText, {
+            enableSecondPass: true,
+            customMaskedWords: effectiveCustomMaskedWords,
+          })
+        : null,
+    [guidedMode, assembledGuidedText, effectiveCustomMaskedWords]
+  );
+
+  const handleAddCustomWordSubmit = () => {
+    const clean = customWordInput.trim();
+    if (clean.length < 2 || !onAddCustomMaskWord) return;
+    onAddCustomMaskWord(clean);
+    setCustomWordInput('');
+  };
 
   const effectiveTextForSafety = guidedMode ? assembledGuidedText : text;
 
@@ -560,12 +594,18 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
           />
 
           {guidedStep === 3 && assembledGuidedText.trim().length > 0 && (
-            <div className="mt-4 rounded-2xl border border-[#E2E8F5] bg-[#F8FAFD] p-4">
-              <p className="text-xs font-semibold text-[#162033]">
-                สรุปเรื่องราวที่คุณตอบมาทั้ง 3 คำถาม:
-              </p>
-              <pre className="mt-2 whitespace-pre-wrap font-sans text-xs leading-relaxed text-[#334155]">
-                {assembledGuidedText}
+            <div className="mt-4 space-y-2 rounded-2xl border border-[#E2E8F5] bg-[#F8FAFD] p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-[#162033]">
+                  ข้อความหลังลบชื่อก่อนนำไปสรุป:
+                </p>
+                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#0F766E]">
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  ซ่อนอัตโนมัติ {guidedDeidResult?.piiCount ?? 0} จุด
+                </span>
+              </div>
+              <pre className="whitespace-pre-wrap font-sans text-xs leading-relaxed text-[#334155]">
+                {guidedDeidResult?.anonymizedText || assembledGuidedText}
               </pre>
             </div>
           )}
@@ -943,14 +983,109 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
           className="mt-4 w-full rounded-2xl border border-[#E6C7A8] bg-[#FFFBF6] p-4 text-[15px] leading-relaxed text-[#162033] placeholder:text-[#785C45] focus:border-[#D97706] focus:bg-white focus:outline-none"
         />
 
-        {/* Quiet live auto-deid reassurance */}
+        {/* Quiet live auto-deid reassurance & optional inspect/add custom mask drawer */}
         {text.trim().length > 0 && (
-          <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-[#0F766E]">
-            <ShieldCheck className="h-4 w-4 shrink-0" />
-            <span>
-              ซ่อนข้อมูลส่วนตัวอัตโนมัติ
-              {autoDeidPreviewCount > 0 ? ` (${autoDeidPreviewCount} จุด)` : ''}
-            </span>
+          <div className="mt-2.5 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#0F766E]">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="h-4 w-4 shrink-0" />
+                <span>
+                  ซ่อนชื่อและข้อมูลส่วนตัวก่อนสรุปอัตโนมัติ
+                  {autoDeidPreviewCount > 0 ? ` (${autoDeidPreviewCount} จุด)` : ''}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowDeidPreview((v) => !v)}
+                className="inline-flex items-center gap-1 rounded-lg border border-[#BCE3D8] bg-[#F0FDF9] px-2.5 py-1 text-[11px] font-semibold text-[#0F766E] hover:bg-[#D1FAE5]"
+              >
+                <Eye className="h-3 w-3" />
+                {showDeidPreview ? 'ซ่อนตัวอย่าง' : 'ตรวจสอบ / ลบคำเพิ่ม'}
+              </button>
+            </div>
+
+            {showDeidPreview && deidResult && (
+              <div className="rounded-2xl border border-[#BCE3D8] bg-[#F8FAFD] p-3.5 text-xs space-y-2.5">
+                {deidResult.entities.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {deidResult.entities.map((ent) => (
+                      <span
+                        key={ent.id}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#CBE7DF] bg-white px-2 py-0.5 text-[11px] text-[#162033]"
+                      >
+                        <span className="font-semibold text-[#0F766E]">
+                          {ENTITY_TYPE_LABELS_TH[ent.type]}:
+                        </span>
+                        <span className="line-through text-[#94A3B8]">{ent.original}</span>
+                        <span>→</span>
+                        <span className="font-mono font-semibold text-[#3B5BDB]">{ent.token}</span>
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                <div>
+                  <p className="text-[11px] font-semibold text-[#4A5873]">
+                    ข้อความหลังลบชื่อที่จะใช้สรุป:
+                  </p>
+                  <p className="mt-1 whitespace-pre-wrap rounded-xl border border-[#E2E8F5] bg-white p-2.5 text-xs leading-relaxed text-[#162033]">
+                    {deidResult.anonymizedText}
+                  </p>
+                </div>
+
+                {onAddCustomMaskWord && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        value={customWordInput}
+                        onChange={(e) => setCustomWordInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleAddCustomWordSubmit();
+                          }
+                        }}
+                        placeholder="เพิ่มชื่อเล่นหรือคำที่ต้องการลบก่อนสรุป..."
+                        className="min-h-[34px] flex-1 rounded-xl border border-[#DCE4F2] bg-white px-2.5 py-1 text-xs text-[#162033] placeholder:text-[#94A3B8] focus:border-[#0F766E] focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        disabled={customWordInput.trim().length < 2}
+                        onClick={handleAddCustomWordSubmit}
+                        className="inline-flex min-h-[34px] items-center gap-1 rounded-xl bg-[#0F766E] px-3 py-1 text-[11px] font-semibold text-white hover:bg-[#0D625B] disabled:opacity-45"
+                      >
+                        <Plus className="h-3 w-3" />
+                        ลบคำนี้
+                      </button>
+                    </div>
+
+                    {customMaskedWords.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {customMaskedWords.map((word) => (
+                          <span
+                            key={word}
+                            className="inline-flex items-center gap-1 rounded-lg bg-[#E0E7FF] px-2 py-0.5 text-[11px] font-medium text-[#3730A3]"
+                          >
+                            <span>{word}</span>
+                            {onRemoveCustomMaskWord && (
+                              <button
+                                type="button"
+                                onClick={() => onRemoveCustomMaskWord(word)}
+                                aria-label={`นำคำว่า ${word} ออก`}
+                                className="hover:text-[#B91C1C]"
+                              >
+                                <X className="h-3 w-3" />
+                              </button>
+                            )}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 

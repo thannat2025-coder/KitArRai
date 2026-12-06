@@ -56,6 +56,10 @@ const EN_NON_NAME_STOPWORDS = new Set([
   'january', 'february', 'march', 'april', 'may', 'june', 'july', 'august',
   'september', 'october', 'november', 'december', 'cbt', 'diary', 'weekly', 'monthly',
   'cloud', 'local', 'device', 'superadmin', 'admin', 'pdf', 'txt',
+  'fortune', 'telling', 'mind', 'reading', 'catastrophizing', 'thinking', 'all', 'nothing',
+  'black', 'white', 'overgeneralization', 'emotional', 'reasoning', 'labeling',
+  'personalization', 'magnification', 'minimization', 'jumping', 'conclusions',
+  'should', 'statements', 'mental', 'filter', 'discounting', 'positive', 'cognitive', 'bias',
 ]);
 
 const THAI_SURNAME_MORPHEMES =

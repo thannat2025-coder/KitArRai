@@ -1050,7 +1050,7 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
                 </div>
               </div>
 
-              {/* AI Connection Toggle & Non-AI Typing-to-Diary Guidance (No API key fields) */}
+              {/* Free AI Mode Toggle & Manual Diary Shortcut */}
               <div className="flex flex-col gap-2.5 rounded-2xl border border-[#E4E8F2] bg-white/95 p-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-[#171D2E]">
@@ -1061,30 +1061,35 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
                     />
                     <span>
                       {canUseCloud
-                        ? 'เชื่อม AI ช่วยเรียบเรียงความคิดอยู่'
-                        : 'ไม่ได้เชื่อม AI · แนะนำใช้ "บันทึกด้วยการพิมพ์" ลง Diary ได้เลย'}
+                        ? 'เชื่อม AI ฟรีพร้อมใช้งาน (เรียบเรียง & สร้างภาพ)'
+                        : 'โหมดทำบนเครื่อง · กดเปิดใช้ระบบ AI ฟรีได้ทันที'}
                     </span>
                   </div>
-                  {canUseCloud && (
-                    <p className="mt-0.5 text-[11px] text-[#4E5A78]">
-                      หากไม่ต้องการใช้ AI เลือก &ldquo;บันทึกด้วยการพิมพ์&rdquo; เพื่อกรอกลง Diary ได้ทันที
-                    </p>
-                  )}
+                  <p className="mt-0.5 text-[11px] text-[#4E5A78]">
+                    {canUseCloud
+                      ? 'ใช้งานฟรีไม่ต้องใส่คีย์ · หรือเลือก “กรอก Diary เอง” ได้ทุกเมื่อ'
+                      : 'ไม่ใช้ AI สามารถกด “กรอก Diary เอง” หรือ “บันทึกด้วยการพิมพ์” เพื่อเก็บลง Diary'}
+                  </p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                   {onToggleAiEnabled && (
                     <button
                       type="button"
+                      aria-pressed={canUseCloud}
                       onClick={() => onToggleAiEnabled(!canUseCloud)}
                       className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                         canUseCloud
-                          ? 'border border-[#E4E8F2] bg-[#F8F9FE] text-[#334155] hover:bg-[#EEF2FF]'
-                          : 'bg-[#4F46E5] text-white hover:bg-[#4338CA]'
+                          ? 'border border-[#C7D2FE] bg-[#EEF2FF] text-[#4F46E5] hover:bg-[#E0E7FF]'
+                          : 'bg-gradient-to-r from-[#4F46E5] to-[#6366F1] text-white shadow-2xs hover:opacity-95'
                       }`}
                     >
-                      <Sparkles className="h-3.5 w-3.5" />
-                      <span>{canUseCloud ? 'ปิดใช้ AI' : 'เปิดเชื่อม AI'}</span>
+                      {canUseCloud ? (
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                      ) : (
+                        <Sparkles className="h-3.5 w-3.5" />
+                      )}
+                      <span>{canUseCloud ? 'AI ฟรีเปิดอยู่' : 'เปิดใช้ระบบ AI ฟรี'}</span>
                     </button>
                   )}
                   <button
@@ -1785,10 +1790,8 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
               <Sparkles className="h-4 w-4" />
               <span>
                 {isAnalyzing
-                  ? 'กำลังเรียบเรียง...'
-                  : canUseCloud
-                    ? 'เรียบเรียงความคิด →'
-                    : 'เรียบเรียงบนเครื่อง →'}
+                  ? 'กำลังเรียบเรียงด้วย AI...'
+                  : 'เรียบเรียงด้วย AI ฟรี →'}
               </span>
             </button>
           </div>

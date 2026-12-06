@@ -289,7 +289,15 @@ const ComposedGeminiSceneSvg: React.FC<{
       {/* Sky / Base backdrop */}
       <rect x="0" y="0" width="800" height="360" fill={`url(#sky-${uid})`} />
 
-      {/* Sun or atmospheric glow orb */}
+      {/* Subtle horizon ribbon & sun/moon atmospheric glow orb */}
+      <ellipse
+        cx={blueprint.time_of_day === 'morning' ? 560 : 480}
+        cy="252"
+        rx="340"
+        ry="76"
+        fill={blueprint.glow_hex}
+        opacity="0.16"
+      />
       <circle
         cx={blueprint.time_of_day === 'morning' ? 560 : 500}
         cy={blueprint.time_of_day === 'night' ? 98 : 138}
@@ -869,17 +877,19 @@ export const StoryThemeVisual: React.FC<{
               className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-[#4F46E5]/95 px-3 text-[11px] font-semibold text-white shadow-xs backdrop-blur-xs hover:bg-[#4338CA] disabled:opacity-60"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${isRegenerating ? 'animate-spin' : ''}`} />
-              <span>{isRegenerating ? 'กำลังสร้าง...' : 'สร้างภาพใหม่'}</span>
+              <span>{isRegenerating ? 'กำลังสร้างภาพ...' : 'สร้างภาพใหม่ (AI ฟรี)'}</span>
             </button>
           )}
         </div>
 
         <div className="pointer-events-none absolute inset-x-0 bottom-0 p-4 sm:p-5 text-white">
-          <div className="inline-flex items-center gap-1.5 rounded-lg bg-white/92 px-2.5 py-0.5 text-[11px] font-semibold text-[#171D2E] backdrop-blur-xs">
-            <Sparkles className="h-3 w-3 text-[#4F46E5]" />
-            <span>{scene.badgeTh}</span>
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-white/95 drop-shadow-xs">
+            <Sparkles className="h-3 w-3 text-[#FDE68A]" />
+            <span>
+              {viewMode === 'ai_scene' ? 'ภาพจาก AI ฟรี' : 'ภาพบรรยากาศ'} · {scene.badgeTh}
+            </span>
           </div>
-          <h3 className="font-play mt-1.5 text-base sm:text-lg font-bold drop-shadow-xs">
+          <h3 className="font-play mt-1 text-base sm:text-lg font-bold drop-shadow-xs">
             {theme.title_th}
           </h3>
           <p className="mt-0.5 line-clamp-1 max-w-2xl text-xs text-white/90 drop-shadow-xs">

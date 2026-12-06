@@ -82,28 +82,53 @@ const USAGE_STEPS: {
 }[] = [
   {
     step: '1',
-    title: 'ยินยอมและเชื่อมต่อ Gmail (ไม่บังคับ)',
-    detail: 'ยืนยันอายุ 18+ และเลือกเชื่อมต่อ Gmail สำหรับส่งอีเมล หรือใช้งานบนเครื่องทันที',
+    title: 'เล่าเรื่อง',
+    detail:
+      'เลือกพูดบ่น ตอบคำถาม 3 ข้อ หรือบันทึกด้วยการพิมพ์ ระบบซ่อนชื่อและเบอร์โทรให้อัตโนมัติบนเครื่อง',
   },
   {
     step: '2',
-    title: 'พิมพ์ พูด หรือเลือกตัวช่วยเริ่มเล่า',
-    detail: 'เล่าเรื่องที่คิด หรือกด "เริ่มเล่าทีละคำถาม" แล้วกดปุ่มเรียบเรียงความคิด',
+    title: 'เรียบเรียง',
+    detail:
+      'จัดโครงสร้างเป็นแผนภาพ 5 ส่วน (สถานการณ์ ความคิด อคติ อารมณ์ อาการกาย และพฤติกรรม) แก้ไขและให้คะแนน (/10) ได้เอง',
   },
   {
     step: '3',
-    title: 'ดูแผนภาพและปรับแก้ได้เอง',
-    detail: 'แก้ไขข้อความ คะแนนอารมณ์ (/10) หรือเติมข้อที่เว้นว่างได้ตามจริง',
+    title: 'บันทึก Diary',
+    detail:
+      'กดบันทึกลง Thought Record Diary เข้ารหัสบนเครื่องนี้เท่านั้น พร้อมดูกราฟแนวโน้มอารมณ์รายสัปดาห์และรายเดือน',
   },
   {
     step: '4',
-    title: 'สุ่มพื้นที่ปลอดภัย & ฝึกหายใจ',
-    detail: 'กดสุ่มภาพพักใจ หรือฝึกหายใจ/รับรู้ร่างกายเพื่อรับสิทธิ์สุ่มเพิ่ม +1',
+    title: 'นำไปพบผู้เชี่ยวชาญ',
+    detail:
+      'ส่งออกเป็นไฟล์ .TXT หรือพิมพ์/บันทึกเป็น PDF เพื่อนำไปพูดคุยกับแพทย์ นักจิตวิทยา หรือผู้เชี่ยวชาญได้ตรงจุดขึ้น',
+  },
+];
+
+const SETTINGS_GUIDE: {
+  title: string;
+  detail: string;
+}[] = [
+  {
+    title: 'ระบบ AI ฟรี / กรอก Diary เอง',
+    detail:
+      'แอปเชื่อมระบบ AI ฟรีให้อัตโนมัติเพื่อช่วยเรียบเรียงความคิดและสร้างภาพประกอบหลังซ่อนชื่อแล้ว (ไม่ต้องใส่คีย์เอง) หรือกด “กรอก Diary เอง” / “ทำบนเครื่องเอง” ได้ทุกเมื่อ',
   },
   {
-    step: '5',
-    title: 'บันทึกและส่งออก Thought Record',
-    detail: 'กดบันทึกเข้ารหัสบนเครื่อง แล้วส่งออก .TXT, PDF หรือส่ง Gmail ไปคุยกับผู้เชี่ยวชาญ',
+    title: 'เก็บบันทึกเข้ารหัสบนเครื่องนี้',
+    detail:
+      'เปิด/ปิดการบันทึก Thought Record ลงในอุปกรณ์ของคุณด้วยการเข้ารหัส AES-GCM (ตั้งค่าได้ในแท็บ ความเป็นส่วนตัว & ตั้งค่า)',
+  },
+  {
+    title: 'โหมดลดสิ่งกระตุ้น (Low-Stimulation Mode)',
+    detail:
+      'ปิดการแสดงภาพประกอบอัตโนมัติเพื่อให้หน้าจอเรียบสงบที่สุดในวันที่รู้สึกหนักใจมาก',
+  },
+  {
+    title: 'ลบข้อมูลทั้งหมดบนเครื่อง',
+    detail:
+      'ล้างบันทึกย้อนหลัง กุญแจเข้ารหัส และค่าตั้งค่าทั้งหมดออกจากอุปกรณ์ได้ทันทีในแท็บ ความเป็นส่วนตัว & ตั้งค่า',
   },
 ];
 
@@ -158,7 +183,7 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
                 : 'text-[#4E5A78] hover:text-[#171D2E]'
             }`}
           >
-            วิธีใช้ & ผู้พัฒนา
+            วิธีใช้ & การตั้งค่า
           </button>
           <button
             type="button"
@@ -169,7 +194,7 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
                 : 'text-[#4E5A78] hover:text-[#171D2E]'
             }`}
           >
-            {hideGoogleAccount ? 'ความเป็นส่วนตัว' : 'ความเป็นส่วนตัว & Gmail'}
+            {hideGoogleAccount ? 'ความเป็นส่วนตัว & ตั้งค่า' : 'ความเป็นส่วนตัว & Gmail'}
           </button>
         </div>
       </div>
@@ -240,16 +265,16 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
             </div>
           </section>
 
-          {/* Step-by-Step Guide from Sign-up to Export */}
+          {/* Step-by-Step 4-Stage Summary */}
           <section className="rounded-3xl border border-[#E4E8F2] bg-white p-6 sm:p-7 shadow-sm">
             <div className="flex items-center gap-2.5">
               <FileDown className="h-5 w-5 text-[#4F46E5]" />
               <h3 className="font-play text-lg font-bold text-[#171D2E]">
-                วิธีใช้งาน 5 ขั้นตอน
+                สรุปขั้นตอนใช้งานง่ายๆ
               </h3>
             </div>
 
-            <ol className="mt-5 space-y-3.5">
+            <ol className="mt-5 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
               {USAGE_STEPS.map((item) => (
                 <li
                   key={item.step}
@@ -265,6 +290,37 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
                 </li>
               ))}
             </ol>
+          </section>
+
+          {/* How Settings Work */}
+          <section className="rounded-3xl border border-[#E4E8F2] bg-white p-6 sm:p-7 shadow-sm">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <Lock className="h-5 w-5 text-[#0D9488]" />
+                <h3 className="font-play text-lg font-bold text-[#171D2E]">
+                  วิธีตั้งค่าต่างๆ ในแอป
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveDocTab('privacy')}
+                className="min-h-[38px] rounded-xl border border-[#E4E8F2] bg-[#F8F9FE] px-3 py-1.5 text-xs font-semibold text-[#4F46E5] hover:bg-[#EEF2FF] shrink-0"
+              >
+                ไปหน้าตั้งค่า →
+              </button>
+            </div>
+
+            <div className="mt-4 grid grid-cols-1 gap-3.5 md:grid-cols-2">
+              {SETTINGS_GUIDE.map((item) => (
+                <div
+                  key={item.title}
+                  className="rounded-2xl border border-[#EAEEF8] bg-[#F8F9FE] p-4"
+                >
+                  <h4 className="text-sm font-bold text-[#171D2E]">{item.title}</h4>
+                  <p className="mt-1 text-xs leading-relaxed text-[#4E5A78]">{item.detail}</p>
+                </div>
+              ))}
+            </div>
           </section>
         </div>
       ) : (
@@ -291,9 +347,9 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
               </ul>
             </div>
 
-            <div className="rounded-3xl border border-[#DCE4F2] bg-white p-6 shadow-sm">
-              <div className="flex items-center gap-2.5 text-[#162033]">
-                <Server className="h-5 w-5 text-[#0F766E]" />
+            <div className="rounded-3xl border border-[#E4E8F2] bg-white p-6 shadow-sm">
+              <div className="flex items-center gap-2.5 text-[#171D2E]">
+                <Server className="h-5 w-5 text-[#0D9488]" />
                 <h3 className="font-play text-base font-bold">
                   {isGuestMode ? '2. โหมด Guest (ไม่เชื่อม AI)' : '2. การประมวลผล & โควตา'}
                 </h3>
@@ -323,7 +379,7 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
                   </li>
                 </ul>
               )}
-              <div className="mt-4 pt-3 border-t border-[#E8EDF7]">
+              <div className="mt-4 pt-3 border-t border-[#EAEEF8]">
                 <PWAInstallButton />
               </div>
             </div>

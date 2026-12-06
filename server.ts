@@ -16,9 +16,9 @@ const KILL_SWITCH = process.env.FEATURE_KILL_SWITCH === 'true';
 const REGION_NOTICE =
   process.env.PDPA_PROCESSING_REGION || 'asia-southeast1 (Zero Data Retention Policy)';
 
-const DAILY_LLM_LIMIT = 20;
-const DAILY_STT_LIMIT = 5;
-const DAILY_VISUAL_LIMIT = 30;
+const DAILY_LLM_LIMIT = 50;
+const DAILY_STT_LIMIT = 15;
+const DAILY_VISUAL_LIMIT = 60;
 
 interface DailyQuotaBucket {
   dateKey: string;
@@ -466,7 +466,7 @@ function sanitizeStoryTheme(rawTheme: unknown) {
       st && typeof st.mood_caption_th === 'string' && st.mood_caption_th.trim()
         ? st.mood_caption_th.trim().slice(0, 180)
         : 'บรรยากาศที่ช่วยถ่ายทอดน้ำหนักของเรื่องราวที่คุณเล่าออกมาอย่างเป็นกลาง',
-    accent_color: validHex(st?.accent_color, '#3B5BDB'),
+    accent_color: validHex(st?.accent_color, '#4F46E5'),
     visual_blueprint: {
       time_of_day:
         vb && typeof vb.time_of_day === 'string' && ALLOWED_TIMES.has(vb.time_of_day)
@@ -701,7 +701,7 @@ async function startServer() {
 กฎความปลอดภัย:
 1. ห้ามมีบุคคล ใบหน้า ร่างกายคน สิ่งของอันตราย ของมีคม อาวุธ ยา หรือภาพรุนแรงเด็ดขาด
 2. เลือกโทนสี HEX ที่กลมกลืน นุ่มนวล สบายตา สะท้อนอารมณ์และความหวังอย่างอ่อนโยน
-3. เลือก setting_elements 3-5 อย่างที่เข้ากับเรื่องราวจริง และสร้างสรรค์มุมมองใหม่ที่แตกต่างจากเดิมเล็กน้อยหากมี previousSceneKey`;
+3. เลือก setting_elements 3-5 อย่างที่เข้ากับเรื่องราวจริง และหากมี previousSceneKey ให้เปลี่ยน scene_key, time_of_day, atmosphere_effect และชุดสีให้แตกต่างจากเดิมอย่างสร้างสรรค์`;
 
       const { text: rawVisual } = await generateStructuredJsonWithFreeGemini(
         ai,

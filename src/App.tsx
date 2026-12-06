@@ -278,13 +278,15 @@ export default function App() {
         }
       }
 
-      // 2. If Cloud processing is disabled and device Gemini isn't available, use local template
-      if (!consent?.consentCloudAnonymizedCbt) {
-        handleUseLocalOnlyTemplate(effectiveRaw);
-        return;
+      // 2. Auto-enable Free Cloud AI when user explicitly triggers AI reflection
+      if (!consent?.consentCloudAnonymizedCbt && consent) {
+        handleUpdateConsent({
+          ...consent,
+          consentCloudAnonymizedCbt: true,
+        });
       }
 
-      // 3. Server-side Gemini API call
+      // 3. Server-side Free Gemini API call
       const resp = await fetch('/api/cbt/reflect', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -371,10 +373,11 @@ export default function App() {
         }
       }
 
-      if (!consent?.consentCloudAnonymizedCbt) {
-        const localTheme = inferStoryThemeFromText(safeSourceText);
-        setEditedCbtResult((prev) => (prev ? { ...prev, story_theme: localTheme } : prev));
-        return;
+      if (!consent?.consentCloudAnonymizedCbt && consent) {
+        handleUpdateConsent({
+          ...consent,
+          consentCloudAnonymizedCbt: true,
+        });
       }
 
       const resp = await fetch('/api/visual/compose', {

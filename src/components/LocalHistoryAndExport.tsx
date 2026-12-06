@@ -711,11 +711,8 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
       <div className="mx-auto max-w-3xl rounded-3xl border border-[#DCE4F2] bg-white p-8 text-center shadow-sm">
         <Lock className="mx-auto h-7 w-7 text-[#3B5BDB]" />
         <h2 className="font-play mt-3 text-lg font-bold text-[#162033]">
-          ยังไม่มีบันทึกใน Thought Record Diary
+          ยังไม่มีบันทึกใน Diary
         </h2>
-        <p className="mt-1.5 text-sm text-[#4A5873]">
-          บันทึกเรื่องที่คิดเพื่อรวมเป็นตารางรายสัปดาห์หรือรายเดือนสำหรับส่งต่อให้ผู้เชี่ยวชาญ
-        </p>
         <button
           type="button"
           onClick={onStartNew}
@@ -732,47 +729,41 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
       {/* Thought Record Diary Period Header + Export Controls */}
       <section className="rounded-3xl border border-[#DCE4F2] bg-white p-6 shadow-sm">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <div className="flex items-center gap-2 text-xs font-medium text-[#3B5BDB]">
-              <BookOpen className="h-4 w-4" />
-              <span>Thought Record Diary (เข้ารหัสบนเครื่อง)</span>
-            </div>
-            <h2 className="font-play mt-1 text-2xl font-bold text-[#162033]">
-              ตาราง Thought Record สำหรับผู้เชี่ยวชาญ
+          <div className="flex items-center gap-2.5">
+            <BookOpen className="h-5 w-5 text-[#3B5BDB] shrink-0" />
+            <h2 className="font-play text-2xl font-bold text-[#162033]">
+              Thought Record Diary
             </h2>
-            <p className="mt-1 text-sm text-[#4A5873]">
-              รวมบันทึกเป็นตารางรายสัปดาห์ รายเดือน หรือตามช่วงวันที่ที่เลือก
-            </p>
           </div>
 
-          <div className="no-print flex flex-wrap items-center gap-2 shrink-0">
+          <div className="no-print grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center shrink-0">
             <button
               type="button"
               onClick={openTxtExportModal}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#3B5BDB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#2F4AC2]"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#3B5BDB] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#2F4AC2]"
             >
-              <FileText className="h-4 w-4" />
-              ส่งออกตาราง (.TXT)
+              <FileText className="h-4 w-4 shrink-0" />
+              <span>ส่งออก .TXT</span>
             </button>
             {!isGuestMode && !hideGmailExport && (
               <button
                 type="button"
                 onClick={openGmailConfirmModal}
                 disabled={summary.filtered.length === 0}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#3B5BDB]/30 bg-[#EEF4FF] px-4 py-2 text-xs font-semibold text-[#2B4ACB] hover:bg-[#E0E7FF] disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#3B5BDB]/30 bg-[#EEF4FF] px-3.5 py-2 text-xs font-semibold text-[#2B4ACB] hover:bg-[#E0E7FF] disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <Mail className="h-4 w-4" />
-                ส่งตารางเข้า Gmail
+                <Mail className="h-4 w-4 shrink-0" />
+                <span>ส่งเข้า Gmail</span>
               </button>
             )}
             <button
               type="button"
               onClick={() => window.print()}
               disabled={summary.filtered.length === 0}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-4 py-2 text-xs font-medium text-[#162033] hover:bg-[#EEF4FF] disabled:opacity-50"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3.5 py-2 text-xs font-medium text-[#162033] hover:bg-[#EEF4FF] disabled:opacity-50"
             >
-              <Printer className="h-4 w-4 text-[#3B5BDB]" />
-              พิมพ์ / PDF
+              <Printer className="h-4 w-4 shrink-0 text-[#3B5BDB]" />
+              <span>พิมพ์ / PDF</span>
             </button>
           </div>
         </div>
@@ -925,7 +916,140 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="overflow-x-auto rounded-3xl border border-[#DCE4F2] bg-white shadow-sm">
+          {/* Mobile-Friendly Diary Cards (hidden on md+ and print) */}
+          <div className="no-print space-y-3 md:hidden">
+            {summary.filtered.map((entry, idx) => {
+              const dateLabel = new Date(entry.createdAt).toLocaleString('th-TH', {
+                dateStyle: 'short',
+                timeStyle: 'short',
+              });
+              const isDirect = entry.entrySource === 'direct_thought_record';
+              const therapistNote = entry.noteForTherapist || entry.cbt.gentle_next_step;
+              const empathicText = entry.cbt.empathic_reflection;
+
+              return (
+                <article
+                  key={`mobile-${entry.id}`}
+                  className={`rounded-3xl border p-4 shadow-sm space-y-3 ${
+                    isDirect
+                      ? 'border-[#CBE7DF] bg-[#F0FDF9]/70'
+                      : 'border-[#DCE4F2] bg-white'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2 border-b border-[#EEF2F7] pb-2.5">
+                    <div>
+                      <div className="text-xs font-bold text-[#162033] tabular-nums">
+                        #{idx + 1} · {dateLabel}
+                      </div>
+                      {isDirect && (
+                        <span className="mt-1 inline-block rounded-md bg-[#D1FAE5] px-2 py-0.5 text-[10px] font-semibold text-[#0F766E]">
+                          บันทึกตรงถึงผู้บำบัด
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => downloadPlainText(entry)}
+                        aria-label="ส่งออกรายการนี้เป็น .TXT"
+                        className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[#DCE4F2] bg-white px-3 py-1.5 text-xs font-medium text-[#162033] hover:bg-[#EEF4FF]"
+                      >
+                        <FileText className="h-3.5 w-3.5 text-[#3B5BDB]" />
+                        .TXT
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteEntry(entry.id)}
+                        aria-label="ลบบันทึกนี้"
+                        className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-[#FECACA] bg-white text-[#B91C1C] hover:bg-[#FEF2F2]"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2 text-xs leading-relaxed">
+                    <div>
+                      <span className="font-semibold text-[#2B4ACB]">1. สถานการณ์: </span>
+                      <span className="text-[#162033]">
+                        {entry.cbt.situation || 'ยังไม่ระบุ'}
+                      </span>
+                    </div>
+
+                    <div>
+                      <span className="font-semibold text-[#3730A3]">2. ความคิด: </span>
+                      <span className="text-[#162033]">
+                        {entry.cbt.automatic_thoughts || 'ยังไม่ระบุ'}
+                      </span>
+                      {entry.cbt.thought_belief_percent !== null &&
+                        entry.cbt.thought_belief_percent !== undefined && (
+                          <span className="ml-1.5 font-semibold text-[#3B5BDB]">
+                            (เชื่อ {entry.cbt.thought_belief_percent}%)
+                          </span>
+                        )}
+                      {entry.cbt.cognitive_biases && entry.cbt.cognitive_biases.length > 0 && (
+                        <div className="mt-0.5 font-medium text-[#BE123C]">
+                          อคติ:{' '}
+                          {entry.cbt.cognitive_biases
+                            .map((b) => b.name_th.split('(')[0].trim())
+                            .join(', ')}
+                        </div>
+                      )}
+                    </div>
+
+                    <div>
+                      <span className="font-semibold text-[#B45309]">3. ความรู้สึก: </span>
+                      <span className="text-[#162033] tabular-nums">
+                        {entry.cbt.emotions.length > 0
+                          ? entry.cbt.emotions.map((e) => formatEmotionLabel(e)).join(', ')
+                          : 'ยังไม่ระบุ'}
+                      </span>
+                    </div>
+
+                    {(entry.cbt.physical_sensations || entry.cbt.behaviors_or_urges) && (
+                      <div className="grid grid-cols-1 gap-1.5 pt-0.5">
+                        {entry.cbt.physical_sensations && (
+                          <div>
+                            <span className="font-semibold text-[#0F766E]">4. อาการกาย: </span>
+                            <span className="text-[#334155]">
+                              {entry.cbt.physical_sensations}
+                            </span>
+                          </div>
+                        )}
+                        {entry.cbt.behaviors_or_urges && (
+                          <div>
+                            <span className="font-semibold text-[#5B21B6]">5. พฤติกรรม: </span>
+                            <span className="text-[#334155]">
+                              {entry.cbt.behaviors_or_urges}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {(empathicText || therapistNote) && (
+                      <div className="rounded-2xl border border-[#E8EDF7] bg-[#F8FAFD] p-3 space-y-1">
+                        {empathicText && (
+                          <p className="text-[#4A5873]">
+                            <strong className="text-[#162033]">สะท้อนใจ: </strong>
+                            {empathicText}
+                          </p>
+                        )}
+                        {therapistNote && (
+                          <p className="text-[#0F766E]">
+                            <strong>ถึงผู้บำบัด / ก้าวเล็กๆ: </strong>
+                            {therapistNote}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+
+          <div className="hidden md:block print:block overflow-x-auto rounded-3xl border border-[#DCE4F2] bg-white shadow-sm">
             <table className="w-full min-w-[900px] text-left text-xs">
               <thead className="border-b border-[#E8EDF7] bg-[#F8FAFD] text-[#4A5873]">
                 <tr>

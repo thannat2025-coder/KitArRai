@@ -3,8 +3,8 @@ import {
   BookOpen,
   CheckCircle2,
   Compass,
+  Home,
   Info,
-  PenLine,
   PhoneCall,
   Save,
 } from 'lucide-react';
@@ -60,6 +60,8 @@ export default function App() {
   const [consent, setConsent] = useState<ConsentSettings | null>(() => loadConsentSettings());
   const [activeTab, setActiveTab] = useState<ActiveTab>('reflect');
   const [pipelineStep, setPipelineStep] = useState<PipelineStep>('input');
+  const [homeResetKey, setHomeResetKey] = useState(0);
+  const [preferHomeScreen, setPreferHomeScreen] = useState(false);
 
   const [showEmergencyModal, setShowEmergencyModal] = useState(false);
 
@@ -185,12 +187,12 @@ export default function App() {
       physical_sensations: '',
       behaviors_or_urges: parsedBehaviors,
       empathic_reflection: limited
-        ? 'ขอบคุณที่อนุญาตให้ตัวเองได้หยุดพักและเขียนเรื่องราวนี้ออกมา ตอนนี้คุณกำลังอยู่บนเครื่องของคุณเองแบบส่วนตัวทั้งหมด'
-        : 'เรานำเฉพาะสิ่งที่คุณเล่ามาจัดวางตามโครงสร้าง 5-Part CBT ให้ก่อนโดยไม่แต่งเติมข้อมูลใดๆ เพิ่มเติม คุณสามารถตอบคำถามสั้นๆ ด้านล่างเพื่อเติมคะแนนความรู้สึก (/10) ความเชื่อในความคิด (%) หรือส่วนที่ยังว่างให้ครบถ้วนได้ทันที',
+        ? 'พักหายใจสักครู่ ข้อมูลอยู่บนเครื่องนี้เท่านั้น'
+        : 'จัดวางตามสิ่งที่คุณเล่าแล้ว แตะเติมหรือปรับคะแนนได้ด้านบน',
       broad_emotional_need: 'grounding',
       gentle_next_step: limited
-        ? 'ลองวางโทรศัพท์ลงสักครู่ ดื่มน้ำอุ่น หรืออยู่ใกล้คนที่คุณสบายใจ หากอยากมีคนรับฟังโทร 1323 ได้เสมอ'
-        : 'ลองเลือก 1 จุดเล็กๆ ที่ยังว่างหรือยังไม่ได้ให้คะแนน แล้วค่อยๆ เติมตามจริงเพื่อดูภาพรวมใจตัวเองได้ชัดขึ้น',
+        ? 'ดื่มน้ำอุ่นหรือพักสักครู่ โทร 1323 ได้เสมอ'
+        : 'เติมช่องที่ยังว่างตามจริง แล้วกดบันทึก Diary',
       story_theme: inferStoryThemeFromText(anonText),
       ai_source: 'local_template',
       limitedMode: limited,
@@ -205,6 +207,7 @@ export default function App() {
     setUserEditedCbt(false);
     setSavedNotice(false);
     setApiError(null);
+    setPreferHomeScreen(false);
     setPipelineStep('result');
   };
 
@@ -254,6 +257,7 @@ export default function App() {
       setResonanceScore(null);
       setUserEditedCbt(false);
       setSavedNotice(false);
+      setPreferHomeScreen(false);
       setPipelineStep('result');
     };
 
@@ -516,6 +520,13 @@ export default function App() {
     setHistory(next);
   };
 
+  const handleGoHome = () => {
+    setActiveTab('reflect');
+    setPipelineStep('input');
+    setPreferHomeScreen(true);
+    setHomeResetKey((k) => k + 1);
+  };
+
   const handleResetSession = () => {
     setRawText('');
     setCustomMaskedWords([]);
@@ -528,6 +539,8 @@ export default function App() {
     setVisualError(null);
     setSavedNotice(false);
     setPipelineStep('input');
+    setPreferHomeScreen(true);
+    setHomeResetKey((k) => k + 1);
     setActiveTab('reflect');
   };
 
@@ -581,15 +594,15 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F4F7FB] pb-24 md:pb-12">
-      {/* Top Bar Contract: 3 zones separated by gap-8 */}
+    <div className="min-h-screen bg-[#F4F7FB] pb-20 md:pb-12">
+      {/* Top Bar Contract: Compact h-14 on mobile for <=15% sticky height cap */}
       <header className="no-print sticky top-0 z-30 border-b border-[#DCE4F2] bg-white/95 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-8 px-4 sm:px-6">
-          {/* Zone 1: Single text element wordmark */}
+        <div className="mx-auto flex h-14 md:h-16 max-w-6xl items-center justify-between gap-4 sm:gap-8 px-4 sm:px-6">
+          {/* Zone 1: Single text element wordmark (returns Home) */}
           <button
             type="button"
-            onClick={() => setActiveTab('reflect')}
-            className="font-play text-xl font-bold tracking-tight text-[#162033] whitespace-nowrap shrink-0"
+            onClick={handleGoHome}
+            className="font-play text-lg sm:text-xl font-bold tracking-tight text-[#162033] whitespace-nowrap shrink-0"
           >
             KitArRai <span className="font-normal text-[#3B5BDB]">(คิดอะไร)</span>
           </button>
@@ -598,14 +611,14 @@ export default function App() {
           <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-[#4A5873]">
             <button
               type="button"
-              onClick={() => setActiveTab('reflect')}
+              onClick={handleGoHome}
               className={`py-1 transition-colors whitespace-nowrap shrink-0 ${
                 activeTab === 'reflect'
                   ? 'text-[#162033] underline underline-offset-8 decoration-2 decoration-[#3B5BDB]'
                   : 'hover:text-[#162033]'
               }`}
             >
-              คิดและสะท้อนใจ
+              หน้าแรก
             </button>
             <button
               type="button"
@@ -616,7 +629,7 @@ export default function App() {
                   : 'hover:text-[#162033]'
               }`}
             >
-              Thought Record ({history.length})
+              Diary ({history.length})
             </button>
             <button
               type="button"
@@ -627,7 +640,7 @@ export default function App() {
                   : 'hover:text-[#162033]'
               }`}
             >
-              ข้อมูลเกี่ยวกับแอป
+              เกี่ยวกับแอป
             </button>
           </nav>
 
@@ -636,7 +649,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowEmergencyModal(true)}
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-[#B91C1C] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#991B1B] whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#B91C1C] px-3 sm:px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#991B1B] whitespace-nowrap shrink-0"
             >
               <PhoneCall className="h-3.5 w-3.5" />
               สายด่วน 1323
@@ -645,7 +658,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:py-8">
+      <main className="mx-auto max-w-6xl px-4 py-5 sm:px-6 lg:py-8">
         {activeTab === 'reflect' && (
           <>
             {inputSafety?.triggerCircuitBreaker ? (
@@ -655,31 +668,67 @@ export default function App() {
                 onHotlineTap={handleHotlineTap}
               />
             ) : (
-              <div className="mx-auto max-w-5xl space-y-6">
-                {/* Quiet 2-Step Progress + Back action */}
+              <div className="mx-auto max-w-5xl space-y-5">
+                {/* Compact 3-Step Flow Breadcrumb */}
                 <div className="no-print flex flex-wrap items-center justify-between gap-2 text-xs text-[#4A5873]">
-                  <div className="flex items-center gap-2">
-                    <span className={pipelineStep === 'input' ? 'font-semibold text-[#3B5BDB]' : ''}>
+                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                    <span
+                      className={
+                        pipelineStep === 'input'
+                          ? 'font-semibold text-[#3B5BDB]'
+                          : 'text-[#0F766E] font-medium'
+                      }
+                    >
                       1. เล่าเรื่อง
                     </span>
                     <span aria-hidden="true">·</span>
-                    <span className={pipelineStep === 'result' ? 'font-semibold text-[#3B5BDB]' : ''}>
-                      2. แผนภาพ & พื้นที่ปลอดภัย
+                    <span
+                      className={
+                        pipelineStep === 'result' && !savedNotice
+                          ? 'font-semibold text-[#3B5BDB]'
+                          : savedNotice
+                            ? 'text-[#0F766E] font-medium'
+                            : ''
+                      }
+                    >
+                      2. เรียบเรียง
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span
+                      className={
+                        savedNotice ? 'font-semibold text-[#0F766E]' : ''
+                      }
+                    >
+                      3. Diary
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-2">
                     {consent.lowStimulationMode && (
                       <span className="font-medium text-[#B45309]">โหมดสงบ</span>
                     )}
                     {pipelineStep === 'result' && (
-                      <button
-                        type="button"
-                        onClick={() => setPipelineStep('input')}
-                        className="font-medium text-[#3B5BDB] hover:underline"
-                      >
-                        ← แก้ไขเรื่องที่เล่า
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPreferHomeScreen(false);
+                            setPipelineStep('input');
+                          }}
+                          className="min-h-[38px] rounded-lg px-2.5 text-xs font-medium text-[#3B5BDB] hover:bg-[#EEF4FF]"
+                        >
+                          ← แก้ไข
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleGoHome}
+                          aria-label="กลับหน้าแรก"
+                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#DCE4F2] bg-white px-3 text-xs font-semibold text-[#162033] hover:bg-[#EEF4FF]"
+                        >
+                          <Home className="h-3.5 w-3.5 text-[#3B5BDB]" />
+                          <span>Home</span>
+                        </button>
+                      </>
                     )}
                   </div>
                 </div>
@@ -721,6 +770,9 @@ export default function App() {
                     canSaveHistory={Boolean(consent.consentLocalEncryptedHistory)}
                     onSaveDirectThoughtRecord={handleSaveDirectThoughtRecord}
                     onOpenTherapistForm={() => setActiveTab('history')}
+                    savedEntriesCount={history.length}
+                    homeResetKey={homeResetKey}
+                    startAtHome={preferHomeScreen}
                   />
                 )}
 
@@ -759,7 +811,7 @@ export default function App() {
                             className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#3B5BDB] px-4 py-2 text-sm font-semibold text-white hover:bg-[#2F4AC2]"
                           >
                             <Save className="h-4 w-4 shrink-0" />
-                            บันทึกเข้ารหัสบนเครื่อง
+                            บันทึก Diary
                           </button>
 
                           <div className="grid grid-cols-2 gap-2">
@@ -777,7 +829,7 @@ export default function App() {
                               }
                               className="inline-flex min-h-[38px] items-center justify-center rounded-xl border border-[#DCE4F2] bg-white px-3 py-1.5 text-xs font-medium text-[#162033] hover:bg-[#F4F7FB]"
                             >
-                              ส่งออก .TXT
+                              .TXT
                             </button>
 
                             <button
@@ -785,7 +837,7 @@ export default function App() {
                               onClick={handleResetSession}
                               className="inline-flex min-h-[38px] items-center justify-center rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-1.5 text-xs font-medium text-[#334155] hover:bg-[#EEF4FF]"
                             >
-                              บันทึกเรื่องใหม่
+                              เริ่มใหม่
                             </button>
                           </div>
 
@@ -839,7 +891,7 @@ export default function App() {
                             key={opt.score}
                             type="button"
                             onClick={() => setResonanceScore(opt.score)}
-                            className={`min-h-[38px] rounded-xl px-2.5 py-1 text-xs font-medium transition-colors ${
+                            className={`min-h-[42px] rounded-xl px-1.5 py-1 text-[11px] sm:text-xs font-medium transition-colors ${
                               resonanceScore === opt.score
                                 ? 'bg-[#3B5BDB] text-white'
                                 : 'border border-[#DCE4F2] bg-[#F8FAFD] text-[#334155] hover:bg-[#EEF4FF]'
@@ -849,6 +901,74 @@ export default function App() {
                           </button>
                         ))}
                       </div>
+                    </section>
+
+                    {/* Final Step 3: End at Diary Save */}
+                    <section
+                      id="final-diary-save-card"
+                      className="no-print rounded-3xl border border-[#BCE3D8] bg-gradient-to-br from-[#F0FDF9] via-white to-[#EEF4FF] p-5 sm:p-6 shadow-sm space-y-4"
+                    >
+                      <h3 className="font-play text-lg sm:text-xl font-bold text-[#162033]">
+                        {savedNotice ? 'บันทึกเข้า Diary แล้ว' : '3. บันทึกลง Diary'}
+                      </h3>
+
+                      {savedNotice ? (
+                        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab('history')}
+                            className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl bg-[#0F766E] px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-[#0D625B]"
+                          >
+                            <BookOpen className="h-4 w-4" />
+                            เปิดดู Diary ({history.length}) →
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleResetSession}
+                            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl border border-[#DCE4F2] bg-white px-5 py-2.5 text-xs sm:text-sm font-semibold text-[#334155] hover:bg-[#F8FAFD]"
+                          >
+                            <Home className="h-4 w-4 text-[#3B5BDB]" />
+                            Home
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+                          <button
+                            type="button"
+                            onClick={handleSaveToLocalEncryptedHistory}
+                            className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl bg-[#3B5BDB] px-6 py-3 text-sm font-bold text-white shadow-md hover:bg-[#2F4AC2]"
+                          >
+                            <Save className="h-4 w-4" />
+                            บันทึก Diary
+                          </button>
+                          <div className="grid grid-cols-2 gap-2 sm:flex">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                downloadPlainText({
+                                  id: 'preview',
+                                  createdAt: new Date().toISOString(),
+                                  inputMethod,
+                                  safetyLevel: effectiveSafetyLevel,
+                                  cbt: displayedCbt,
+                                  userEdited: userEditedCbt,
+                                })
+                              }
+                              className="inline-flex min-h-[44px] items-center justify-center rounded-2xl border border-[#DCE4F2] bg-white px-4 py-2 text-xs font-medium text-[#162033] hover:bg-[#F4F7FB]"
+                            >
+                              .TXT
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleResetSession}
+                              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl border border-[#DCE4F2] bg-white px-4 py-2 text-xs font-medium text-[#334155] hover:bg-[#F8FAFD]"
+                            >
+                              <Home className="h-3.5 w-3.5 text-[#3B5BDB]" />
+                              Home
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </section>
                   </div>
                 )}
@@ -861,10 +981,7 @@ export default function App() {
           <LocalHistoryAndExport
             entries={history}
             onDeleteEntry={handleDeleteEntry}
-            onStartNew={() => {
-              setActiveTab('reflect');
-              setPipelineStep('input');
-            }}
+            onStartNew={handleGoHome}
             hideGmailExport
           />
         )}
@@ -896,22 +1013,28 @@ export default function App() {
 
       <nav
         aria-label="เมนูหลักมือถือ"
-        className="no-print fixed bottom-0 left-0 right-0 z-30 grid h-16 grid-cols-4 border-t border-[#DCE4F2] bg-white/95 backdrop-blur-md md:hidden"
+        className="no-print fixed bottom-0 left-0 right-0 z-30 grid h-14 grid-cols-4 border-t border-[#DCE4F2] bg-white/95 backdrop-blur-md md:hidden"
       >
         <button
           type="button"
-          onClick={() => setActiveTab('reflect')}
-          className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium ${
+          onClick={() => {
+            if (activeTab === 'reflect') {
+              handleGoHome();
+            } else {
+              setActiveTab('reflect');
+            }
+          }}
+          className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold ${
             activeTab === 'reflect' ? 'text-[#3B5BDB]' : 'text-[#4A5873]'
           }`}
         >
-          <PenLine className="h-5 w-5" />
-          <span>คิดอะไร</span>
+          <Home className="h-5 w-5" />
+          <span>Home</span>
         </button>
         <button
           type="button"
           onClick={() => setActiveTab('history')}
-          className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium ${
+          className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold ${
             activeTab === 'history' ? 'text-[#3B5BDB]' : 'text-[#4A5873]'
           }`}
         >
@@ -921,7 +1044,7 @@ export default function App() {
         <button
           type="button"
           onClick={() => setActiveTab('privacy')}
-          className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium ${
+          className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold ${
             activeTab === 'privacy' ? 'text-[#3B5BDB]' : 'text-[#4A5873]'
           }`}
         >
@@ -931,10 +1054,10 @@ export default function App() {
         <button
           type="button"
           onClick={() => setShowEmergencyModal(true)}
-          className="flex flex-col items-center justify-center gap-1 text-[11px] font-semibold text-[#B91C1C]"
+          className="flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold text-[#B91C1C]"
         >
           <Compass className="h-5 w-5" />
-          <span>ช่วยเหลือ 1323</span>
+          <span>สายด่วน 1323</span>
         </button>
       </nav>
 

@@ -149,10 +149,10 @@ export const OnboardingConsent: React.FC<OnboardingConsentProps> = ({
             <button
               type="button"
               onClick={onOpenEmergency}
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#B91C1C] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#991B1B] whitespace-nowrap"
+              className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-[#B91C1C] px-4 py-2.5 text-xs sm:text-sm font-semibold text-white transition-colors hover:bg-[#991B1B]"
             >
-              <PhoneCall className="h-4 w-4" />
-              ต้องการความช่วยเหลือด่วน (1323 / 1669 / 191)
+              <PhoneCall className="h-4 w-4 shrink-0" />
+              <span>ขอความช่วยเหลือด่วน (1323 / 1669)</span>
             </button>
             <PWAInstallButton />
           </div>

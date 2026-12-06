@@ -130,8 +130,21 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
   rightSidebarExtra,
 }) => {
   const [selectedNode, setSelectedNode] = useState<CycleNodeKey>('automatic_thoughts');
+  const [showMobileSvg, setShowMobileSvg] = useState(false);
   const [newEmotionLabel, setNewEmotionLabel] = useState('');
   const [newEmotionScore10, setNewEmotionScore10] = useState<number>(5);
+
+  const handleSelectNode = (nodeKey: CycleNodeKey, scrollToEditor = false) => {
+    setSelectedNode(nodeKey);
+    if (scrollToEditor && typeof document !== 'undefined') {
+      window.setTimeout(() => {
+        document.getElementById('cbt-node-editor')?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'nearest',
+        });
+      }, 60);
+    }
+  };
 
   // Ask-first opt-in for incomplete 5-Part CBT fields + text/voice drafts
   const [wantsToAddMissing, setWantsToAddMissing] = useState<'ask' | 'yes' | 'no'>('ask');
@@ -406,9 +419,119 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
             <h3 className="font-play text-base font-bold text-[#162033]">
               แผนภาพความคิด 5 ส่วน
             </h3>
+            <button
+              type="button"
+              onClick={() => setShowMobileSvg((v) => !v)}
+              className="md:hidden inline-flex min-h-[36px] items-center rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-1 text-xs font-medium text-[#3B5BDB] hover:bg-[#EEF4FF]"
+            >
+              {showMobileSvg ? 'ดูแบบการ์ดมือถือ' : 'ดูแผนภาพวงจร'}
+            </button>
           </div>
 
-          <div className="w-full overflow-x-auto">
+          {/* Mobile-friendly Vertical Interactive 5-Part Stack (hidden on md+ or when SVG toggled on) */}
+          <div className={`space-y-2.5 md:hidden ${showMobileSvg ? 'hidden' : 'block'}`}>
+            {[
+              {
+                key: 'situation' as const,
+                stepLabel: '1. สถานการณ์',
+                value: reflection.situation || 'ยังไม่ระบุ (แตะเพื่อเติม)',
+                sub: '',
+                borderClass:
+                  selectedNode === 'situation'
+                    ? 'border-[#3B5BDB] bg-[#E0EAFF]/75 ring-2 ring-[#3B5BDB]/20'
+                    : 'border-[#C7D4F4] bg-[#EEF4FF]/60',
+                titleColor: 'text-[#2B4ACB]',
+              },
+              {
+                key: 'automatic_thoughts' as const,
+                stepLabel: '2. ความคิดอัตโนมัติ',
+                value: reflection.automatic_thoughts || 'ยังไม่ระบุ (แตะเพื่อเติม)',
+                sub:
+                  reflection.thought_belief_percent !== null &&
+                  reflection.thought_belief_percent !== undefined
+                    ? `เชื่อ ${reflection.thought_belief_percent}%`
+                    : '',
+                borderClass:
+                  selectedNode === 'automatic_thoughts'
+                    ? 'border-[#4338CA] bg-[#E0E7FF]/80 ring-2 ring-[#4338CA]/20'
+                    : 'border-[#C7D2FE] bg-[#EEF2FF]/60',
+                titleColor: 'text-[#3730A3]',
+              },
+              {
+                key: 'cognitive_biases' as const,
+                stepLabel: `อคติทางความคิด (${biases.length})`,
+                value:
+                  biases.length > 0
+                    ? biases.map((b) => b.name_th.split('(')[0].trim()).join(', ')
+                    : 'ยังไม่มีข้อมูล (แตะเพื่อเพิ่ม/สังเกต)',
+                sub: '',
+                borderClass:
+                  selectedNode === 'cognitive_biases'
+                    ? 'border-[#BE123C] bg-[#FFE4E6]/75 ring-2 ring-[#BE123C]/20'
+                    : 'border-[#FECDD3] bg-[#FFF1F2]/60',
+                titleColor: 'text-[#BE123C]',
+              },
+              {
+                key: 'emotions' as const,
+                stepLabel: '3. อารมณ์ (/10)',
+                value: emotionSummary === '—' ? 'ยังไม่ระบุ (แตะเพื่อเติม)' : emotionSummary,
+                sub: '',
+                borderClass:
+                  selectedNode === 'emotions'
+                    ? 'border-[#D97706] bg-[#FEF3C7]/80 ring-2 ring-[#D97706]/20'
+                    : 'border-[#FDE68A] bg-[#FFFBEB]/70',
+                titleColor: 'text-[#B45309]',
+              },
+              {
+                key: 'physical_sensations' as const,
+                stepLabel: '4. ร่างกาย',
+                value: reflection.physical_sensations || 'ยังไม่ระบุ (แตะเพื่อเติม)',
+                sub: '',
+                borderClass:
+                  selectedNode === 'physical_sensations'
+                    ? 'border-[#0F766E] bg-[#D1FAE5]/75 ring-2 ring-[#0F766E]/20'
+                    : 'border-[#A7F3D0] bg-[#ECFDF5]/60',
+                titleColor: 'text-[#0F766E]',
+              },
+              {
+                key: 'behaviors_or_urges' as const,
+                stepLabel: '5. การกระทำ',
+                value: reflection.behaviors_or_urges || 'ยังไม่ระบุ (แตะเพื่อเติม)',
+                sub: '',
+                borderClass:
+                  selectedNode === 'behaviors_or_urges'
+                    ? 'border-[#6D28D9] bg-[#EDE9FE]/80 ring-2 ring-[#6D28D9]/20'
+                    : 'border-[#DDD6FE] bg-[#F5F3FF]/60',
+                titleColor: 'text-[#5B21B6]',
+              },
+            ].map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => handleSelectNode(item.key, true)}
+                className={`flex min-h-[58px] w-full items-start justify-between gap-3 rounded-2xl border p-3.5 text-left transition-all active:scale-[0.99] ${item.borderClass}`}
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={`text-xs font-bold ${item.titleColor}`}>
+                      {item.stepLabel}
+                    </span>
+                    {item.sub && (
+                      <span className="text-[11px] font-semibold text-[#4338CA] tabular-nums">
+                        {item.sub}
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-1 text-sm leading-snug text-[#162033]">
+                    {item.value}
+                  </p>
+                </div>
+                <Edit3 className="mt-0.5 h-4 w-4 shrink-0 text-[#64748B]" />
+              </button>
+            ))}
+          </div>
+
+          <div className={`w-full overflow-x-auto ${showMobileSvg ? 'block' : 'hidden md:block'}`}>
             <svg
               viewBox="0 0 720 510"
               className="w-full h-auto min-w-[540px] select-none"
@@ -622,7 +745,7 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
 
         {/* Right Column: User Agency Direct Editor Panel at Top + Safe Place Gacha below it */}
         <div className="flex flex-col gap-6 lg:col-span-5">
-          <div className="rounded-3xl border border-[#DCE4F2] bg-white p-5 shadow-sm">
+          <div id="cbt-node-editor" className="rounded-3xl border border-[#DCE4F2] bg-white p-5 shadow-sm">
             <div className="flex items-center gap-2">
               <Edit3 className="h-4 w-4 text-[#3B5BDB]" />
               <h3 className="font-play text-base font-bold text-[#162033]">
@@ -636,7 +759,7 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                 key={node.key}
                 type="button"
                 onClick={() => setSelectedNode(node.key)}
-                className={`min-h-[36px] rounded-xl px-2 py-1.5 text-xs font-medium transition-colors ${
+                className={`min-h-[42px] rounded-xl px-2 py-1.5 text-xs font-medium transition-colors ${
                   selectedNode === node.key
                     ? node.activeClass
                     : 'bg-[#F4F7FB] text-[#334155] hover:bg-[#E8EDF7]'

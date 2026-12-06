@@ -175,7 +175,7 @@ export function inferStoryThemeFromText(text: string): StoryThemeVisualType {
       scene_key: 'work_desk',
       title_th: 'มุมโต๊ะทำงานและภาระหน้าที่ในวันนี้',
       mood_caption_th: 'ภาพสะท้อนช่วงเวลาที่เรื่องงานและความรับผิดชอบถาโถมเข้ามาพร้อมกัน',
-      accent_color: '#3B5BDB',
+      accent_color: '#4F46E5',
       visual_blueprint: SCENE_CONFIGS.work_desk.defaultBlueprint,
     };
   }
@@ -184,7 +184,7 @@ export function inferStoryThemeFromText(text: string): StoryThemeVisualType {
       scene_key: 'study_books',
       title_th: 'มุมหนังสือและความตั้งใจที่แบกไว้',
       mood_caption_th: 'บรรยากาศของความพยายามและความกดดันเรื่องการเรียนที่อยากพักหายใจ',
-      accent_color: '#0F766E',
+      accent_color: '#0D9488',
       visual_blueprint: SCENE_CONFIGS.study_books.defaultBlueprint,
     };
   }
@@ -193,7 +193,7 @@ export function inferStoryThemeFromText(text: string): StoryThemeVisualType {
       scene_key: 'social_cafe',
       title_th: 'พื้นที่เงียบหลังบทสนทนาและความสัมพันธ์',
       mood_caption_th: 'ช่วงเวลาที่ใจกำลังประมวลผลความรู้สึกจากผู้คนรอบตัว',
-      accent_color: '#B45309',
+      accent_color: '#D97706',
       visual_blueprint: SCENE_CONFIGS.social_cafe.defaultBlueprint,
     };
   }
@@ -202,7 +202,7 @@ export function inferStoryThemeFromText(text: string): StoryThemeVisualType {
       scene_key: 'night_overthink',
       title_th: 'คืนที่ความคิดยังสว่างกว่าท้องฟ้า',
       mood_caption_th: 'แสงดาวและโคมไฟอ่อนๆ ที่อยู่เป็นเพื่อนในชั่วโมงที่ความคิดยังไม่หลับ',
-      accent_color: '#4338CA',
+      accent_color: '#6366F1',
       visual_blueprint: SCENE_CONFIGS.night_overthink.defaultBlueprint,
     };
   }
@@ -211,7 +211,7 @@ export function inferStoryThemeFromText(text: string): StoryThemeVisualType {
       scene_key: 'home_quiet',
       title_th: 'มุมพักเงียบๆ ในวันที่ใช้พลังไปมากแล้ว',
       mood_caption_th: 'บรรยากาศที่ชวนวางภาระหนักลงชั่วคราวโดยไม่ต้องรีบอธิบายอะไร',
-      accent_color: '#B45309',
+      accent_color: '#D97706',
       visual_blueprint: SCENE_CONFIGS.home_quiet.defaultBlueprint,
     };
   }
@@ -220,7 +220,7 @@ export function inferStoryThemeFromText(text: string): StoryThemeVisualType {
       scene_key: 'city_commute',
       title_th: 'ทิวทัศน์ยามเย็นกับคำถามที่ยังรอคำตอบ',
       mood_caption_th: 'แสงเย็นอ่อนๆ ที่เตือนให้รู้ว่าทุกช่วงเปลี่ยนผ่านยังค่อยๆ เดินต่อได้',
-      accent_color: '#D97706',
+      accent_color: '#F59E0B',
       visual_blueprint: SCENE_CONFIGS.city_commute.defaultBlueprint,
     };
   }
@@ -229,7 +229,7 @@ export function inferStoryThemeFromText(text: string): StoryThemeVisualType {
       scene_key: 'rainy_window',
       title_th: 'หน้าต่างในวันที่ใจมีเมฆครึ้มและฝนพรำ',
       mood_caption_th: 'ความรู้สึกหนักใจกำลังถูกโอบรับไว้อย่างอ่อนโยนหลังบานหน้าต่าง',
-      accent_color: '#3B5BDB',
+      accent_color: '#4F46E5',
       visual_blueprint: SCENE_CONFIGS.rainy_window.defaultBlueprint,
     };
   }
@@ -237,7 +237,7 @@ export function inferStoryThemeFromText(text: string): StoryThemeVisualType {
     scene_key: 'dawn_horizon',
     title_th: 'ภาพบรรยากาศเรื่องราวที่คุณเพิ่งเล่าออกมา',
     mood_caption_th: 'พื้นที่กลางสำหรับมองเห็นเรื่องราวและความรู้สึกของคุณอย่างชัดเจนขึ้น',
-    accent_color: '#3B5BDB',
+    accent_color: '#4F46E5',
     visual_blueprint: SCENE_CONFIGS.dawn_horizon.defaultBlueprint,
   };
 }
@@ -772,17 +772,17 @@ export const StoryThemeVisual: React.FC<{
 
   if (visualGate.disableImagery) {
     return (
-      <div className="rounded-3xl border border-[#CBE7DF] bg-[#F0FDF9] p-5 shadow-xs">
+      <div className="rounded-3xl border border-[#99F6E4] bg-[#F0FDFA] p-5 shadow-xs">
         <div className="flex items-start gap-3">
-          <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#0F766E]" />
+          <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#0D9488]" />
           <div>
             <p className="text-xs font-semibold text-[#0F766E]">
               ธีมเรื่องราวของคุณ (โหมดสงบ — พักการแสดงภาพ)
             </p>
-            <h3 className="font-play mt-1 text-base font-bold text-[#162033]">
+            <h3 className="font-play mt-1 text-base font-bold text-[#171D2E]">
               {theme.title_th}
             </h3>
-            <p className="mt-1 text-xs leading-relaxed text-[#4A5873]">
+            <p className="mt-1 text-xs leading-relaxed text-[#4E5A78]">
               {theme.mood_caption_th}
             </p>
           </div>
@@ -792,7 +792,7 @@ export const StoryThemeVisual: React.FC<{
   }
 
   return (
-    <div className="overflow-hidden rounded-3xl border border-[#DCE4F2] bg-white shadow-sm">
+    <div className="overflow-hidden rounded-3xl border border-[#E4E8F2] bg-white shadow-sm">
       <div className="relative">
         {viewMode === 'ai_scene' ? (
           <ComposedGeminiSceneSvg blueprint={activeBlueprint} svgRef={svgRef} />
@@ -809,7 +809,7 @@ export const StoryThemeVisual: React.FC<{
             className="flex h-60 w-full items-center justify-center sm:h-72"
             style={{ background: scene.backdropGradient }}
           >
-            <ImageIcon className="h-10 w-10 text-[#3B5BDB]/60" />
+            <ImageIcon className="h-10 w-10 text-[#4F46E5]/60" />
           </div>
         )}
 
@@ -832,8 +832,8 @@ export const StoryThemeVisual: React.FC<{
               onClick={() => setViewMode('ai_scene')}
               className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                 viewMode === 'ai_scene'
-                  ? 'bg-[#3B5BDB] text-white'
-                  : 'text-[#334155] hover:bg-[#EEF4FF]'
+                  ? 'bg-[#4F46E5] text-white'
+                  : 'text-[#334155] hover:bg-[#EEF2FF]'
               }`}
             >
               ภาพวาด
@@ -843,8 +843,8 @@ export const StoryThemeVisual: React.FC<{
               onClick={() => setViewMode('photo')}
               className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                 viewMode === 'photo'
-                  ? 'bg-[#3B5BDB] text-white'
-                  : 'text-[#334155] hover:bg-[#EEF4FF]'
+                  ? 'bg-[#4F46E5] text-white'
+                  : 'text-[#334155] hover:bg-[#EEF2FF]'
               }`}
             >
               ภาพถ่าย
@@ -855,9 +855,9 @@ export const StoryThemeVisual: React.FC<{
             type="button"
             onClick={handleDownloadVisual}
             title={viewMode === 'ai_scene' ? 'บันทึกภาพ (.SVG)' : 'บันทึกภาพ (.PNG)'}
-            className="inline-flex h-8 items-center gap-1 rounded-xl bg-white/92 px-2.5 text-[11px] font-semibold text-[#162033] shadow-xs backdrop-blur-xs hover:bg-white"
+            className="inline-flex h-8 items-center gap-1 rounded-xl bg-white/92 px-2.5 text-[11px] font-semibold text-[#171D2E] shadow-xs backdrop-blur-xs hover:bg-white"
           >
-            <Download className="h-3.5 w-3.5 text-[#0F766E]" />
+            <Download className="h-3.5 w-3.5 text-[#0D9488]" />
             <span className="hidden sm:inline">บันทึก</span>
           </button>
 
@@ -866,7 +866,7 @@ export const StoryThemeVisual: React.FC<{
               type="button"
               disabled={isRegenerating}
               onClick={onRegenerateVisual}
-              className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-[#3B5BDB]/95 px-3 text-[11px] font-semibold text-white shadow-xs backdrop-blur-xs hover:bg-[#2F4AC2] disabled:opacity-60"
+              className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-[#4F46E5]/95 px-3 text-[11px] font-semibold text-white shadow-xs backdrop-blur-xs hover:bg-[#4338CA] disabled:opacity-60"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${isRegenerating ? 'animate-spin' : ''}`} />
               <span>{isRegenerating ? 'กำลังสร้าง...' : 'สร้างภาพใหม่'}</span>
@@ -875,8 +875,8 @@ export const StoryThemeVisual: React.FC<{
         </div>
 
         <div className="pointer-events-none absolute inset-x-0 bottom-0 p-4 sm:p-5 text-white">
-          <div className="inline-flex items-center gap-1.5 rounded-lg bg-white/92 px-2.5 py-0.5 text-[11px] font-semibold text-[#162033] backdrop-blur-xs">
-            <Sparkles className="h-3 w-3 text-[#3B5BDB]" />
+          <div className="inline-flex items-center gap-1.5 rounded-lg bg-white/92 px-2.5 py-0.5 text-[11px] font-semibold text-[#171D2E] backdrop-blur-xs">
+            <Sparkles className="h-3 w-3 text-[#4F46E5]" />
             <span>{scene.badgeTh}</span>
           </div>
           <h3 className="font-play mt-1.5 text-base sm:text-lg font-bold drop-shadow-xs">

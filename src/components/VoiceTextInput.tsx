@@ -96,6 +96,7 @@ interface VoiceTextInputProps {
   savedEntriesCount?: number;
   homeResetKey?: number;
   startAtHome?: boolean;
+  onToggleAiEnabled?: (enabled: boolean) => void;
 }
 
 const SAMPLE_PROMPTS: { label: string; text: string }[] = [
@@ -143,6 +144,7 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
   savedEntriesCount = 0,
   homeResetKey = 0,
   startAtHome = false,
+  onToggleAiEnabled,
 }) => {
   // First-screen choice: null shows the 3 clear entry choices; if returning with existing draft, default to appropriate mode
   const [selectedMode, setSelectedMode] = useState<StoryInputMode | null>(() => {
@@ -618,14 +620,17 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
     }
   };
 
-  const handleSwitchMode = (nextMode: StoryInputMode | null) => {
+  const handleSwitchMode = (
+    nextMode: StoryInputMode | null,
+    preferredTypingSubMode?: TypingSubMode
+  ) => {
     stopAllMic();
     setVoiceError(null);
     if (nextMode === 'guided' && !guidedStep) {
       setGuidedStep(1);
     }
     if (nextMode === 'typing') {
-      setTypingSubMode('free');
+      setTypingSubMode(preferredTypingSubMode ?? (canUseCloud ? 'free' : 'direct_tr'));
     }
     setSelectedMode(nextMode);
   };
@@ -1018,95 +1023,223 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
     );
   }
 
-  // FIRST SCREEN: Warm Brand Intro + 3-Way Choice Selector ("พูดบ่นได้เลย" | "ไม่รู้ว่าจะเล่ายังไง" | "บันทึกด้วยการพิมพ์")
+  // FIRST SCREEN: Warm Brand Intro + Hero Illustration + 3-Way Choice Selector
   if (selectedMode === null) {
     return (
-      <div className="space-y-4">
-        <section className="rounded-3xl border border-[#DCE4F2] bg-gradient-to-br from-white via-[#F8FAFF] to-[#F0FDF9] p-4 sm:p-6 shadow-sm">
-          <div className="flex items-start gap-3.5 sm:items-center sm:gap-4">
-            <img
-              src="/icon.svg"
-              alt="โลโก้ KitArRai (คิดอะไร)"
-              className="h-12 w-12 sm:h-14 sm:w-14 shrink-0 rounded-2xl border border-[#DCE4F2] bg-white p-0.5 shadow-2xs"
-            />
-            <div className="min-w-0 flex-1">
-              <div className="font-play text-xs sm:text-sm font-bold text-[#3B5BDB]">
-                KitArRai <span className="font-medium text-[#4A5873]">(คิดอะไร)</span>
+      <div className="space-y-4 sm:space-y-5">
+        <section className="overflow-hidden rounded-3xl border border-[#E4E8F2] bg-gradient-to-br from-white via-[#F8F9FF] to-[#F0FDFA] shadow-sm">
+          <div className="grid grid-cols-1 md:grid-cols-12 md:items-stretch">
+            {/* Left Copy & Controls */}
+            <div className="flex flex-col justify-between gap-4 p-4 sm:p-6 md:col-span-7">
+              <div className="flex items-start gap-3.5 sm:items-center sm:gap-4">
+                <img
+                  src="/icon.svg"
+                  alt="โลโก้ KitArRai (คิดอะไร)"
+                  className="h-12 w-12 sm:h-14 sm:w-14 shrink-0 rounded-2xl border border-[#E4E8F2] bg-white p-0.5 shadow-2xs"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="font-play text-xs sm:text-sm font-bold text-[#4F46E5]">
+                    KitArRai <span className="font-medium text-[#4E5A78]">(คิดอะไร)</span>
+                  </div>
+                  <h1 className="font-play mt-0.5 text-lg font-bold leading-snug text-[#171D2E] sm:text-2xl">
+                    เราเข้าใจว่าแต่ละวันมีเรื่องไม่สบายใจ เล่าให้เราฟังได้นะ
+                  </h1>
+                  <p className="mt-1 text-xs sm:text-sm leading-relaxed text-[#4E5A78]">
+                    ช่วยเรียบเรียงความคิดเป็นบันทึก เพื่อให้ผู้เชี่ยวชาญรับฟังต่อได้เข้าใจง่ายขึ้น
+                  </p>
+                </div>
               </div>
-              <h1 className="font-play mt-0.5 text-lg font-bold leading-snug text-[#162033] sm:text-2xl">
-                เราเข้าใจว่าแต่ละวันมีเรื่องไม่สบายใจ เล่าให้เราฟังได้นะ
-              </h1>
-              <p className="mt-1 text-xs sm:text-sm leading-relaxed text-[#4A5873]">
-                ช่วยเรียบเรียงความคิดเป็นบันทึก เพื่อให้ผู้เชี่ยวชาญรับฟังต่อได้เข้าใจง่ายขึ้น
-              </p>
+
+              {/* AI Connection Toggle & Non-AI Typing-to-Diary Guidance (No API key fields) */}
+              <div className="flex flex-col gap-2.5 rounded-2xl border border-[#E4E8F2] bg-white/95 p-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#171D2E]">
+                    <Sparkles
+                      className={`h-3.5 w-3.5 shrink-0 ${
+                        canUseCloud ? 'text-[#4F46E5]' : 'text-[#64748B]'
+                      }`}
+                    />
+                    <span>
+                      {canUseCloud
+                        ? 'เชื่อม AI ช่วยเรียบเรียงความคิดอยู่'
+                        : 'ไม่ได้เชื่อม AI · แนะนำใช้ "บันทึกด้วยการพิมพ์" ลง Diary ได้เลย'}
+                    </span>
+                  </div>
+                  {canUseCloud && (
+                    <p className="mt-0.5 text-[11px] text-[#4E5A78]">
+                      หากไม่ต้องการใช้ AI เลือก &ldquo;บันทึกด้วยการพิมพ์&rdquo; เพื่อกรอกลง Diary ได้ทันที
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {onToggleAiEnabled && (
+                    <button
+                      type="button"
+                      onClick={() => onToggleAiEnabled(!canUseCloud)}
+                      className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                        canUseCloud
+                          ? 'border border-[#E4E8F2] bg-[#F8F9FE] text-[#334155] hover:bg-[#EEF2FF]'
+                          : 'bg-[#4F46E5] text-white hover:bg-[#4338CA]'
+                      }`}
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      <span>{canUseCloud ? 'ปิดใช้ AI' : 'เปิดเชื่อม AI'}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchMode('typing', 'direct_tr')}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#99F6E4] bg-[#F0FDFA] px-3.5 py-1.5 text-xs font-semibold text-[#0F766E] hover:bg-[#CCFBF1]"
+                  >
+                    <ClipboardPenLine className="h-3.5 w-3.5" />
+                    <span>กรอก Diary เอง</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Right Brand Emblem / Modern Youth & Young-Adult Symbol */}
+            <div className="relative flex items-center justify-center overflow-hidden bg-gradient-to-br from-[#312E81] via-[#4F46E5] to-[#0D9488] px-6 py-6 md:col-span-5 md:py-8">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-12 -right-12 h-44 w-44 rounded-full bg-[#FB7185]/20 blur-2xl"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -bottom-12 -left-10 h-44 w-44 rounded-full bg-[#2DD4BF]/25 blur-2xl"
+              />
+              <svg
+                viewBox="0 0 260 180"
+                className="relative z-10 h-32 w-full max-w-[240px] sm:h-36 md:h-40"
+                role="img"
+                aria-label="สัญลักษณ์ KitArRai คิดอะไร พื้นที่เรียบเรียงความคิด"
+              >
+                <defs>
+                  <linearGradient id="heroSymbolRing" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.85" />
+                    <stop offset="100%" stopColor="#99F6E4" stopOpacity="0.45" />
+                  </linearGradient>
+                  <linearGradient id="heroWave" x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0%" stopColor="#FBBF24" />
+                    <stop offset="50%" stopColor="#FB7185" />
+                    <stop offset="100%" stopColor="#2DD4BF" />
+                  </linearGradient>
+                </defs>
+                {/* Soft outer rhythm orbits */}
+                <circle
+                  cx="130"
+                  cy="86"
+                  r="72"
+                  fill="rgba(255,255,255,0.06)"
+                  stroke="url(#heroSymbolRing)"
+                  strokeWidth="1.5"
+                  strokeDasharray="6 6"
+                />
+                <circle
+                  cx="130"
+                  cy="86"
+                  r="52"
+                  fill="rgba(255,255,255,0.10)"
+                  stroke="rgba(255,255,255,0.28)"
+                  strokeWidth="1.5"
+                />
+                {/* Central Mind-Space Speech Bubble */}
+                <path
+                  d="M90 88C90 65.9 107.9 48 130 48C152.1 48 170 65.9 170 88C170 106.2 157.8 121 130 121C116.5 121 107.2 116.8 98.4 111L83 118L90 98.5C90 94.9 90 91.5 90 88Z"
+                  fill="rgba(255,255,255,0.16)"
+                  stroke="#FFFFFF"
+                  strokeWidth="3.5"
+                  strokeLinejoin="round"
+                />
+                {/* Mind-wave balance dots */}
+                <circle cx="114" cy="85" r="5.5" fill="#FDBA74" />
+                <circle cx="130" cy="85" r="5.5" fill="#FFFFFF" />
+                <circle cx="146" cy="85" r="5.5" fill="#5EEAD4" />
+                {/* Calm flowing sound/thought wave below */}
+                <path
+                  d="M52 146 Q 91 134, 130 146 T 208 146"
+                  fill="none"
+                  stroke="url(#heroWave)"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                />
+                {/* Minimal geometric sparkles */}
+                <path
+                  d="M196 34 L199 41 L206 44 L199 47 L196 54 L193 47 L186 44 L193 41 Z"
+                  fill="#FDE68A"
+                />
+                <circle cx="66" cy="48" r="3" fill="#5EEAD4" opacity="0.85" />
+                <circle cx="204" cy="116" r="2.5" fill="#FDA4AF" opacity="0.9" />
+              </svg>
             </div>
           </div>
         </section>
 
-        <h2 className="font-play px-1 text-base sm:text-lg font-bold text-[#162033]">
-          วันนี้เลือกเล่าแบบไหนดี?
+        <h2 className="font-play px-1 text-base sm:text-lg font-bold text-[#171D2E]">
+          วันนี้เลือกเล่าแบบไหนดี
         </h2>
 
         {/* 3 Main Choices Grid */}
         <div className="grid grid-cols-1 gap-3 md:grid-cols-3 md:gap-4">
-          {/* Choice 1: Speak / Vent */}
+          {/* Choice: Speak / Vent */}
           <button
             type="button"
             onClick={() => handleSwitchMode('voice')}
-            className="group flex min-h-[84px] w-full items-center gap-4 rounded-3xl border border-[#F3D0AC] bg-white p-4 sm:p-5 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#EA580C] hover:shadow-md active:scale-[0.99] md:flex-col md:items-start md:justify-between md:min-h-[180px] md:p-6"
+            className="group flex min-h-[84px] w-full items-center gap-4 rounded-3xl border border-[#FED7AA] bg-white p-4 sm:p-5 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#F97316] hover:shadow-md active:scale-[0.99] md:flex-col md:items-start md:justify-between md:min-h-[172px] md:p-6"
           >
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#F97316] to-[#E11D48] text-white shadow-sm ring-4 ring-[#FFEDD5] transition-transform group-hover:scale-105">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#F97316] to-[#FB7185] text-white shadow-sm ring-4 ring-[#FFF1F2] transition-transform group-hover:scale-105">
               <Mic className="h-6 w-6" />
             </div>
             <div className="min-w-0 flex-1">
-              <h3 className="font-play text-lg font-bold text-[#162033]">
-                1. พูดบ่นได้เลย
+              <h3 className="font-play text-lg font-bold text-[#171D2E]">
+                พูดบ่นได้เลย
               </h3>
-              <p className="mt-0.5 text-xs sm:text-sm text-[#4A5873]">
+              <p className="mt-0.5 text-xs sm:text-sm text-[#4E5A78]">
                 กดไมค์พูดระบายทันที
               </p>
             </div>
-            <ArrowRight className="h-5 w-5 shrink-0 text-[#C2410C] transition-transform group-hover:translate-x-0.5 md:self-end" />
+            <ArrowRight className="h-5 w-5 shrink-0 text-[#EA580C] transition-transform group-hover:translate-x-0.5 md:self-end" />
           </button>
 
-          {/* Choice 2: Don't know how to tell (3-step wizard) */}
+          {/* Choice: Don't know how to tell (3-step wizard) */}
           <button
             type="button"
             onClick={() => handleSwitchMode('guided')}
-            className="group flex min-h-[84px] w-full items-center gap-4 rounded-3xl border border-[#FDE68A] bg-white p-4 sm:p-5 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#D97706] hover:shadow-md active:scale-[0.99] md:flex-col md:items-start md:justify-between md:min-h-[180px] md:p-6"
+            className="group flex min-h-[84px] w-full items-center gap-4 rounded-3xl border border-[#FDE68A] bg-white p-4 sm:p-5 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#F59E0B] hover:shadow-md active:scale-[0.99] md:flex-col md:items-start md:justify-between md:min-h-[172px] md:p-6"
           >
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#F59E0B] to-[#D97706] text-white shadow-sm ring-4 ring-[#FEF3C7] transition-transform group-hover:scale-105">
               <HelpCircle className="h-6 w-6" />
             </div>
             <div className="min-w-0 flex-1">
-              <h3 className="font-play text-lg font-bold text-[#162033]">
-                2. ไม่รู้ว่าจะเล่ายังไง
+              <h3 className="font-play text-lg font-bold text-[#171D2E]">
+                ไม่รู้ว่าจะเล่ายังไง
               </h3>
-              <p className="mt-0.5 text-xs sm:text-sm text-[#4A5873]">
+              <p className="mt-0.5 text-xs sm:text-sm text-[#4E5A78]">
                 ตอบคำถามสั้นๆ 3 ข้อ
               </p>
             </div>
-            <ArrowRight className="h-5 w-5 shrink-0 text-[#B45309] transition-transform group-hover:translate-x-0.5 md:self-end" />
+            <ArrowRight className="h-5 w-5 shrink-0 text-[#D97706] transition-transform group-hover:translate-x-0.5 md:self-end" />
           </button>
 
-          {/* Choice 3: Type / Record */}
+          {/* Choice: Type / Record */}
           <button
             type="button"
             onClick={() => handleSwitchMode('typing')}
-            className="group flex min-h-[84px] w-full items-center gap-4 rounded-3xl border border-[#C7D4F4] bg-white p-4 sm:p-5 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#3B5BDB] hover:shadow-md active:scale-[0.99] md:flex-col md:items-start md:justify-between md:min-h-[180px] md:p-6"
+            className="group flex min-h-[84px] w-full items-center gap-4 rounded-3xl border border-[#C7D2FE] bg-white p-4 sm:p-5 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#4F46E5] hover:shadow-md active:scale-[0.99] md:flex-col md:items-start md:justify-between md:min-h-[172px] md:p-6"
           >
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#3B5BDB] to-[#4338CA] text-white shadow-sm ring-4 ring-[#E0E7FF] transition-transform group-hover:scale-105">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#4F46E5] to-[#7C3AED] text-white shadow-sm ring-4 ring-[#EEF2FF] transition-transform group-hover:scale-105">
               <Keyboard className="h-6 w-6" />
             </div>
             <div className="min-w-0 flex-1">
-              <h3 className="font-play text-lg font-bold text-[#162033]">
-                3. บันทึกด้วยการพิมพ์
+              <h3 className="font-play text-lg font-bold text-[#171D2E]">
+                บันทึกด้วยการพิมพ์
               </h3>
-              <p className="mt-0.5 text-xs sm:text-sm text-[#4A5873]">
+              <p className="mt-0.5 text-xs sm:text-sm text-[#4E5A78]">
                 พิมพ์เล่า หรือกรอก Diary เอง
               </p>
             </div>
-            <ArrowRight className="h-5 w-5 shrink-0 text-[#3B5BDB] transition-transform group-hover:translate-x-0.5 md:self-end" />
+            <ArrowRight className="h-5 w-5 shrink-0 text-[#4F46E5] transition-transform group-hover:translate-x-0.5 md:self-end" />
           </button>
         </div>
 
@@ -1114,7 +1247,7 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
           <button
             type="button"
             onClick={onOpenTherapistForm}
-            className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-[#DCE4F2] bg-white px-4 py-2 text-xs font-semibold text-[#3B5BDB] hover:bg-[#EEF4FF]"
+            className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-[#E4E8F2] bg-white px-4 py-2 text-xs font-semibold text-[#4F46E5] hover:bg-[#EEF2FF]"
           >
             <BookOpen className="h-4 w-4" />
             เปิดดู Diary ({savedEntriesCount})
@@ -1131,16 +1264,16 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
         type="button"
         onClick={() => handleSwitchMode(null)}
         aria-label="กลับหน้าแรก"
-        className="inline-flex min-h-[44px] self-start items-center gap-2 rounded-xl border border-[#DCE4F2] bg-white px-4 py-2 text-xs font-semibold text-[#162033] shadow-2xs hover:bg-[#EEF4FF]"
+        className="inline-flex min-h-[44px] self-start items-center gap-2 rounded-xl border border-[#E4E8F2] bg-white px-4 py-2 text-xs font-semibold text-[#171D2E] shadow-2xs hover:bg-[#EEF2FF]"
       >
-        <Home className="h-4 w-4 text-[#3B5BDB]" />
+        <Home className="h-4 w-4 text-[#4F46E5]" />
         <span>Home</span>
       </button>
 
       <div
         role="tablist"
         aria-label="วิธีเล่าเรื่อง"
-        className="grid grid-cols-3 gap-1 rounded-2xl border border-[#DCE4F2] bg-white p-1 shadow-2xs"
+        className="grid grid-cols-3 gap-1 rounded-2xl border border-[#E4E8F2] bg-white p-1 shadow-2xs"
       >
         {[
           { key: 'voice' as const, label: 'พูดบ่น', icon: Mic },
@@ -1158,8 +1291,8 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
               onClick={() => handleSwitchMode(tab.key)}
               className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                 active
-                  ? 'bg-[#3B5BDB] text-white shadow-2xs'
-                  : 'text-[#4A5873] hover:bg-[#F4F7FB] hover:text-[#162033]'
+                  ? 'bg-[#4F46E5] text-white shadow-2xs'
+                  : 'text-[#4E5A78] hover:bg-[#F6F7FB] hover:text-[#171D2E]'
               }`}
             >
               <Icon className="h-3.5 w-3.5 shrink-0" />
@@ -1233,10 +1366,10 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
                 onClick={() => setGuidedStep(item.num)}
                 className={`min-h-[42px] rounded-xl px-2 py-1.5 text-center text-xs font-semibold transition-colors ${
                   guidedStep === item.num
-                    ? 'bg-[#3B5BDB] text-white'
+                    ? 'bg-[#4F46E5] text-white'
                     : guidedStep > item.num
-                      ? 'border border-[#A7F3D0] bg-[#ECFDF5] text-[#0F766E]'
-                      : 'border border-[#E2E8F5] bg-[#F8FAFD] text-[#64748B]'
+                      ? 'border border-[#99F6E4] bg-[#F0FDFA] text-[#0F766E]'
+                      : 'border border-[#E4E8F2] bg-[#F8F9FE] text-[#64748B]'
                 }`}
               >
                 {item.label}
@@ -1245,7 +1378,7 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
           </div>
 
           {voiceError && (
-            <p className="text-xs text-[#B91C1C]" role="alert">
+            <p className="text-xs text-[#E11D48]" role="alert">
               {voiceError}
             </p>
           )}
@@ -1262,11 +1395,11 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
                   ? 'เช่น กังวล 8/10, คิดว่า...'
                   : 'สิ่งที่ทำไป หรือยังไม่ได้ทำ...'
             }
-            className="w-full rounded-2xl border border-[#CBD5E1] bg-[#F8FAFD] p-4 text-base leading-relaxed text-[#162033] placeholder:text-[#64748B] focus:border-[#3B5BDB] focus:bg-white focus:outline-none"
+            className="w-full rounded-2xl border border-[#CBD5E1] bg-[#F8F9FE] p-4 text-base leading-relaxed text-[#171D2E] placeholder:text-[#64748B] focus:border-[#4F46E5] focus:bg-white focus:outline-none"
           />
 
           {guidedStep === 3 && assembledGuidedText.trim().length > 0 && (
-            <div className="space-y-1.5 rounded-2xl border border-[#BCE3D8] bg-[#F0FDF9] p-3.5">
+            <div className="space-y-1.5 rounded-2xl border border-[#99F6E4] bg-[#F0FDFA] p-3.5">
               <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#0F766E]">
                 <span className="inline-flex items-center gap-1">
                   <ShieldCheck className="h-4 w-4" />
@@ -1286,20 +1419,20 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
           {apiError && (
             <div
               role="alert"
-              className="flex flex-col gap-3 rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-4 text-sm text-[#991B1B] sm:flex-row sm:items-center sm:justify-between"
+              className="flex flex-col gap-3 rounded-xl border border-[#FECDD3] bg-[#FFF1F2] p-4 text-sm text-[#BE123C] sm:flex-row sm:items-center sm:justify-between"
             >
               <span>{apiError}</span>
               <button
                 type="button"
                 onClick={() => handleGuidedSubmitNow(true)}
-                className="min-h-[44px] shrink-0 rounded-xl border border-[#991B1B]/30 bg-white px-4 py-2 text-xs font-semibold text-[#991B1B] hover:bg-[#FEE2E2]"
+                className="min-h-[44px] shrink-0 rounded-xl border border-[#BE123C]/30 bg-white px-4 py-2 text-xs font-semibold text-[#BE123C] hover:bg-[#FFE4E6]"
               >
                 ทำบนเครื่องเอง
               </button>
             </div>
           )}
 
-          <div className="flex flex-col-reverse gap-2.5 border-t border-[#E8EDF7] pt-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col-reverse gap-2.5 border-t border-[#E4E8F2] pt-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               {guidedStep > 1 && (
                 <button
@@ -1308,7 +1441,7 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
                     stopAllMic();
                     setGuidedStep((s) => (s === 3 ? 2 : 1));
                   }}
-                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#DCE4F2] bg-white px-4 py-2 text-sm font-medium text-[#334155] hover:bg-[#F4F7FB] sm:w-auto"
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#E4E8F2] bg-white px-4 py-2 text-sm font-medium text-[#334155] hover:bg-[#F6F7FB] sm:w-auto"
                 >
                   <ArrowLeft className="h-4 w-4" />
                   ย้อนกลับ
@@ -1325,7 +1458,7 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
                     stopAllMic();
                     setGuidedStep((s) => (s === 1 ? 2 : 3));
                   }}
-                  className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-[#3B5BDB] px-6 py-3 text-sm font-semibold text-white shadow-sm hover:bg-[#2F4AC2] disabled:cursor-not-allowed disabled:bg-[#B4C0DB] sm:w-auto"
+                  className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-[#4F46E5] px-6 py-3 text-sm font-semibold text-white shadow-sm hover:bg-[#4338CA] disabled:cursor-not-allowed disabled:bg-[#C7D2FE] sm:w-auto"
                 >
                   ไปต่อ
                   <ArrowRight className="h-4 w-4" />
@@ -1336,9 +1469,9 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
                     type="button"
                     disabled={assembledGuidedText.trim().length < 5 || isAnalyzing}
                     onClick={() => handleGuidedSubmitNow(true)}
-                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#DCE4F2] bg-white px-4 py-2 text-xs font-medium text-[#334155] hover:bg-[#F4F7FB] disabled:opacity-50 sm:w-auto"
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#E4E8F2] bg-white px-4 py-2 text-xs font-medium text-[#334155] hover:bg-[#F6F7FB] disabled:opacity-50 sm:w-auto"
                   >
-                    <Cpu className="h-4 w-4 text-[#0F766E]" />
+                    <Cpu className="h-4 w-4 text-[#0D9488]" />
                     ทำบนเครื่องเอง
                   </button>
                   <button
@@ -1367,14 +1500,14 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
       {renderModeBar()}
 
       {selectedMode === 'typing' && (
-        <div className="grid grid-cols-2 gap-2 rounded-2xl border border-[#DCE4F2] bg-[#F8FAFD] p-1.5">
+        <div className="grid grid-cols-2 gap-2 rounded-2xl border border-[#E4E8F2] bg-[#F8F9FE] p-1.5">
           <button
             type="button"
             onClick={() => setTypingSubMode('free')}
             className={`min-h-[44px] rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold transition-colors ${
               typingSubMode === 'free'
-                ? 'bg-white text-[#3B5BDB] shadow-xs'
-                : 'text-[#4A5873] hover:text-[#162033]'
+                ? 'bg-white text-[#4F46E5] shadow-xs'
+                : 'text-[#4E5A78] hover:text-[#171D2E]'
             }`}
           >
             พิมพ์เล่าอิสระ
@@ -1384,8 +1517,8 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
             onClick={() => setTypingSubMode('direct_tr')}
             className={`min-h-[44px] rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold transition-colors ${
               typingSubMode === 'direct_tr'
-                ? 'bg-white text-[#0F766E] shadow-xs'
-                : 'text-[#4A5873] hover:text-[#162033]'
+                ? 'bg-white text-[#0D9488] shadow-xs'
+                : 'text-[#4E5A78] hover:text-[#171D2E]'
             }`}
           >
             กรอก Diary เอง
@@ -1394,7 +1527,7 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
       )}
 
       {selectedMode === 'typing' && typingSubMode === 'direct_tr' ? (
-        <div className="rounded-3xl border border-[#BCE3D8] bg-white p-5 sm:p-6 shadow-sm space-y-4">
+        <div className="rounded-3xl border border-[#99F6E4] bg-white p-5 sm:p-6 shadow-sm space-y-4">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#D1FAE5] text-[#0F766E]">
               <ClipboardPenLine className="h-5 w-5" />
@@ -1411,17 +1544,17 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
         <div className="rounded-3xl border border-[#F3D9B8] bg-white p-5 sm:p-6 shadow-sm space-y-4">
           {/* Header */}
           <div className="flex items-center justify-between gap-3">
-            <h2 className="font-play text-xl font-bold text-[#162033]">
+            <h2 className="font-play text-xl font-bold text-[#171D2E]">
               {selectedMode === 'voice' ? 'พูดบ่นได้เลย' : 'พิมพ์เล่าได้เลย'}
             </h2>
-            <span className="text-xs text-[#52607A] tabular-nums shrink-0">
+            <span className="text-xs text-[#4E5A78] tabular-nums shrink-0">
               {text.length} / 4,000
             </span>
           </div>
 
           {/* Dedicated Ergonomic Voice Panel */}
           {selectedMode === 'voice' && (
-            <div className="rounded-2xl border border-[#FCD9B6] bg-gradient-to-b from-[#FFF7ED] to-[#FFFFFF] p-4 sm:p-5 text-center space-y-3">
+            <div className="rounded-2xl border border-[#FED7AA] bg-gradient-to-b from-[#FFF7ED] to-[#FFFFFF] p-4 sm:p-5 text-center space-y-3">
               <div className="flex flex-col items-center justify-center gap-3 sm:flex-row sm:gap-5">
                 {speechSupported && (
                   <button
@@ -1433,8 +1566,8 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
                     }
                     className={`flex h-24 w-24 shrink-0 flex-col items-center justify-center gap-1.5 rounded-full text-white shadow-lg transition-all duration-200 ${
                       isListeningOnDevice
-                        ? 'animate-pulse bg-[#DC2626] ring-6 ring-[#FECACA] hover:bg-[#B91C1C]'
-                        : 'bg-gradient-to-br from-[#F97316] via-[#EA580C] to-[#E11D48] ring-6 ring-[#FFEDD5] hover:scale-105 active:scale-95 disabled:opacity-50'
+                        ? 'animate-pulse bg-[#E11D48] ring-6 ring-[#FECDD3] hover:bg-[#BE123C]'
+                        : 'bg-gradient-to-br from-[#F97316] via-[#FB7185] to-[#E11D48] ring-6 ring-[#FFE4E6] hover:scale-105 active:scale-95 disabled:opacity-50'
                     }`}
                   >
                     {isListeningOnDevice ? (
@@ -1479,7 +1612,7 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
                       <button
                         type="button"
                         onClick={stopCloudFallbackRecording}
-                        className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#DC2626] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[#B91C1C]"
+                        className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#E11D48] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[#BE123C]"
                       >
                         <Square className="h-3.5 w-3.5 fill-current" />
                         หยุดอัด
@@ -1487,7 +1620,7 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
                     )}
 
                     {isTranscribingCloud && (
-                      <span className="text-xs font-semibold text-[#3B5BDB]">
+                      <span className="text-xs font-semibold text-[#4F46E5]">
                         กำลังถอดความ...
                       </span>
                     )}
@@ -1496,7 +1629,7 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
               </div>
 
               {showCloudSttNotice && !isRecordingFallback && (
-                <div className="rounded-2xl border border-[#DCE4F2] bg-white p-3.5 text-left text-xs text-[#162033]">
+                <div className="rounded-2xl border border-[#E4E8F2] bg-white p-3.5 text-left text-xs text-[#171D2E]">
                   <p className="font-medium">
                     ถอดความชั่วคราวแล้วลบทิ้งทันที ไม่เก็บไฟล์เสียง ({quota?.cloudSttDailyLimit ?? 5} ครั้ง/วัน)
                   </p>
@@ -1504,14 +1637,14 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
                     <button
                       type="button"
                       onClick={startCloudFallbackRecording}
-                      className="min-h-[40px] rounded-xl bg-[#3B5BDB] px-4 py-1.5 font-semibold text-white hover:bg-[#2F4AC2]"
+                      className="min-h-[40px] rounded-xl bg-[#4F46E5] px-4 py-1.5 font-semibold text-white hover:bg-[#4338CA]"
                     >
                       เริ่มอัด
                     </button>
                     <button
                       type="button"
                       onClick={() => setShowCloudSttNotice(false)}
-                      className="min-h-[40px] rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-4 py-1.5 font-medium text-[#334155] hover:bg-[#EEF4FF]"
+                      className="min-h-[40px] rounded-xl border border-[#E4E8F2] bg-[#F8F9FE] px-4 py-1.5 font-medium text-[#334155] hover:bg-[#EEF2FF]"
                     >
                       ยกเลิก
                     </button>
@@ -1522,7 +1655,7 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
           )}
 
           {voiceError && (
-            <p className="text-xs font-medium text-[#B91C1C]" role="alert">
+            <p className="text-xs font-medium text-[#E11D48]" role="alert">
               {voiceError}
             </p>
           )}
@@ -1545,7 +1678,11 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
                 ? 'ข้อความที่พูดจะขึ้นตรงนี้ (แก้เพิ่มได้)...'
                 : 'เล่าเหตุการณ์ ความคิด หรือความรู้สึก...'
             }
-            className="w-full rounded-2xl border border-[#E6C7A8] bg-[#FFFBF6] p-4 text-base leading-relaxed text-[#162033] placeholder:text-[#785C45] focus:border-[#D97706] focus:bg-white focus:outline-none"
+            className={`w-full rounded-2xl border bg-[#F8F9FE] p-4 text-base leading-relaxed text-[#171D2E] placeholder:text-[#64748B] focus:bg-white focus:outline-none ${
+              selectedMode === 'voice'
+                ? 'border-[#FED7AA] focus:border-[#F97316]'
+                : 'border-[#C7D2FE] focus:border-[#4F46E5]'
+            }`}
           />
 
           {renderAutoDeidBlock(text, deidResult)}
@@ -1582,7 +1719,7 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
             <button
               type="button"
               onClick={() => setShowSamples((v) => !v)}
-              className="inline-flex min-h-[36px] items-center gap-1 text-xs font-medium text-[#64748B] hover:text-[#162033]"
+              className="inline-flex min-h-[36px] items-center gap-1 text-xs font-medium text-[#64748B] hover:text-[#171D2E]"
             >
               {showSamples ? (
                 <ChevronUp className="h-3.5 w-3.5" />
@@ -1593,7 +1730,7 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
             </button>
 
             {showSamples && (
-              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-[#4A5873]">
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-[#4E5A78]">
                 {SAMPLE_PROMPTS.map((sample) => (
                   <button
                     key={sample.label}
@@ -1603,17 +1740,17 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
                       onInputMethodChange('text');
                       onSttConfidenceChange(null);
                     }}
-                    className="min-h-[38px] rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-1.5 text-xs text-[#334155] hover:bg-[#EEF4FF]"
+                    className="min-h-[38px] rounded-xl border border-[#E4E8F2] bg-[#F8F9FE] px-3 py-1.5 text-xs text-[#334155] hover:bg-[#EEF2FF]"
                   >
                     {sample.label}
                   </button>
                 ))}
-                <label className="ml-1 inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 text-xs text-[#52607A]">
+                <label className="ml-1 inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 text-xs text-[#4E5A78]">
                   <input
                     type="checkbox"
                     checked={simulateTimeoutError}
                     onChange={(e) => setSimulateTimeoutError(e.target.checked)}
-                    className="h-4 w-4 rounded border-[#94A3B8]"
+                    className="h-4 w-4 rounded border-[#94A3B8] accent-[#4F46E5]"
                   />
                   <span>Fail-Safe</span>
                 </label>
@@ -1630,9 +1767,9 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
                 stopAllMic();
                 onUseLocalOnlyTemplate();
               }}
-              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#DCE4F2] bg-white px-4 py-2 text-xs font-medium text-[#334155] hover:bg-[#F4F7FB] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#E4E8F2] bg-white px-4 py-2 text-xs font-medium text-[#334155] hover:bg-[#F6F7FB] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
             >
-              <Cpu className="h-4 w-4 text-[#0F766E]" />
+              <Cpu className="h-4 w-4 text-[#0D9488]" />
               ทำบนเครื่องเอง
             </button>
 

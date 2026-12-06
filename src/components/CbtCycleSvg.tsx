@@ -79,32 +79,32 @@ const NODE_META: {
   {
     key: 'situation',
     title: 'สถานการณ์',
-    activeClass: 'bg-[#3B5BDB] text-white',
+    activeClass: 'bg-[#4F46E5] text-white',
   },
   {
     key: 'automatic_thoughts',
     title: 'ความคิด',
-    activeClass: 'bg-[#4338CA] text-white',
+    activeClass: 'bg-[#6366F1] text-white',
   },
   {
     key: 'cognitive_biases',
     title: 'อคติ',
-    activeClass: 'bg-[#BE123C] text-white',
+    activeClass: 'bg-[#E11D48] text-white',
   },
   {
     key: 'emotions',
     title: 'อารมณ์',
-    activeClass: 'bg-[#D97706] text-white',
+    activeClass: 'bg-[#F59E0B] text-white',
   },
   {
     key: 'physical_sensations',
     title: 'ร่างกาย',
-    activeClass: 'bg-[#0F766E] text-white',
+    activeClass: 'bg-[#0D9488] text-white',
   },
   {
     key: 'behaviors_or_urges',
     title: 'การกระทำ',
-    activeClass: 'bg-[#6D28D9] text-white',
+    activeClass: 'bg-[#8B5CF6] text-white',
   },
 ];
 
@@ -414,15 +414,15 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
       {/* 2. Top Priority Section directly under Story Theme: Left (Diagram + Breathing/Body) & Right (Editor + Safe Place Gacha) */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-stretch">
         <div className="flex flex-col gap-6 lg:col-span-7">
-          <div className="rounded-3xl border border-[#DCE4F2] bg-white p-5 sm:p-6 shadow-sm">
+          <div className="rounded-3xl border border-[#E4E8F2] bg-white p-5 sm:p-6 shadow-sm">
           <div className="mb-3 flex items-center justify-between gap-2">
-            <h3 className="font-play text-base font-bold text-[#162033]">
+            <h3 className="font-play text-base font-bold text-[#171D2E]">
               แผนภาพความคิด 5 ส่วน
             </h3>
             <button
               type="button"
               onClick={() => setShowMobileSvg((v) => !v)}
-              className="md:hidden inline-flex min-h-[36px] items-center rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-1 text-xs font-medium text-[#3B5BDB] hover:bg-[#EEF4FF]"
+              className="md:hidden inline-flex min-h-[36px] items-center rounded-xl border border-[#E4E8F2] bg-[#F8F9FE] px-3 py-1 text-xs font-medium text-[#4F46E5] hover:bg-[#EEF2FF]"
             >
               {showMobileSvg ? 'ดูแบบการ์ดมือถือ' : 'ดูแผนภาพวงจร'}
             </button>
@@ -438,9 +438,9 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                 sub: '',
                 borderClass:
                   selectedNode === 'situation'
-                    ? 'border-[#3B5BDB] bg-[#E0EAFF]/75 ring-2 ring-[#3B5BDB]/20'
-                    : 'border-[#C7D4F4] bg-[#EEF4FF]/60',
-                titleColor: 'text-[#2B4ACB]',
+                    ? 'border-[#4F46E5] bg-[#EEF2FF] ring-2 ring-[#4F46E5]/20'
+                    : 'border-[#C7D2FE] bg-[#F5F7FF]',
+                titleColor: 'text-[#4338CA]',
               },
               {
                 key: 'automatic_thoughts' as const,
@@ -453,9 +453,9 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                     : '',
                 borderClass:
                   selectedNode === 'automatic_thoughts'
-                    ? 'border-[#4338CA] bg-[#E0E7FF]/80 ring-2 ring-[#4338CA]/20'
+                    ? 'border-[#6366F1] bg-[#E0E7FF]/80 ring-2 ring-[#6366F1]/20'
                     : 'border-[#C7D2FE] bg-[#EEF2FF]/60',
-                titleColor: 'text-[#3730A3]',
+                titleColor: 'text-[#4338CA]',
               },
               {
                 key: 'cognitive_biases' as const,
@@ -467,9 +467,9 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                 sub: '',
                 borderClass:
                   selectedNode === 'cognitive_biases'
-                    ? 'border-[#BE123C] bg-[#FFE4E6]/75 ring-2 ring-[#BE123C]/20'
-                    : 'border-[#FECDD3] bg-[#FFF1F2]/60',
-                titleColor: 'text-[#BE123C]',
+                    ? 'border-[#E11D48] bg-[#FFE4E6]/80 ring-2 ring-[#E11D48]/20'
+                    : 'border-[#FECDD3] bg-[#FFF1F2]/70',
+                titleColor: 'text-[#E11D48]',
               },
               {
                 key: 'emotions' as const,
@@ -478,9 +478,9 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                 sub: '',
                 borderClass:
                   selectedNode === 'emotions'
-                    ? 'border-[#D97706] bg-[#FEF3C7]/80 ring-2 ring-[#D97706]/20'
-                    : 'border-[#FDE68A] bg-[#FFFBEB]/70',
-                titleColor: 'text-[#B45309]',
+                    ? 'border-[#F59E0B] bg-[#FEF3C7]/85 ring-2 ring-[#F59E0B]/20'
+                    : 'border-[#FDE68A] bg-[#FFFBEB]/80',
+                titleColor: 'text-[#D97706]',
               },
               {
                 key: 'physical_sensations' as const,
@@ -489,8 +489,8 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                 sub: '',
                 borderClass:
                   selectedNode === 'physical_sensations'
-                    ? 'border-[#0F766E] bg-[#D1FAE5]/75 ring-2 ring-[#0F766E]/20'
-                    : 'border-[#A7F3D0] bg-[#ECFDF5]/60',
+                    ? 'border-[#0D9488] bg-[#CCFBF1]/80 ring-2 ring-[#0D9488]/20'
+                    : 'border-[#99F6E4] bg-[#F0FDFA]/70',
                 titleColor: 'text-[#0F766E]',
               },
               {
@@ -500,9 +500,9 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                 sub: '',
                 borderClass:
                   selectedNode === 'behaviors_or_urges'
-                    ? 'border-[#6D28D9] bg-[#EDE9FE]/80 ring-2 ring-[#6D28D9]/20'
-                    : 'border-[#DDD6FE] bg-[#F5F3FF]/60',
-                titleColor: 'text-[#5B21B6]',
+                    ? 'border-[#8B5CF6] bg-[#EDE9FE]/85 ring-2 ring-[#8B5CF6]/20'
+                    : 'border-[#DDD6FE] bg-[#F5F3FF]/70',
+                titleColor: 'text-[#7C3AED]',
               },
             ].map((item) => (
               <button
@@ -517,12 +517,12 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                       {item.stepLabel}
                     </span>
                     {item.sub && (
-                      <span className="text-[11px] font-semibold text-[#4338CA] tabular-nums">
+                      <span className="text-[11px] font-semibold text-[#4F46E5] tabular-nums">
                         {item.sub}
                       </span>
                     )}
                   </div>
-                  <p className="mt-1 text-sm leading-snug text-[#162033]">
+                  <p className="mt-1 text-sm leading-snug text-[#171D2E]">
                     {item.value}
                   </p>
                 </div>
@@ -557,166 +557,280 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                   refY="4"
                   orient="auto"
                 >
-                  <path d="M0,1 L7,4 L0,7 Z" fill="#BE123C" />
+                  <path d="M0,1 L7,4 L0,7 Z" fill="#FB7185" />
                 </marker>
+                <linearGradient id="nodeSitGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="#EEF2FF" />
+                  <stop offset="100%" stopColor="#E0E7FF" />
+                </linearGradient>
+                <linearGradient id="nodeThoughtGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="#F5F3FF" />
+                  <stop offset="100%" stopColor="#E0E7FF" />
+                </linearGradient>
+                <linearGradient id="nodeBiasGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="#FFF1F2" />
+                  <stop offset="100%" stopColor="#FFE4E6" />
+                </linearGradient>
+                <linearGradient id="nodeEmotionGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="#FFFBEB" />
+                  <stop offset="100%" stopColor="#FEF3C7" />
+                </linearGradient>
+                <linearGradient id="nodeBodyGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="#F0FDFA" />
+                  <stop offset="100%" stopColor="#CCFBF1" />
+                </linearGradient>
+                <linearGradient id="nodeBehaviorGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="#F5F3FF" />
+                  <stop offset="100%" stopColor="#EDE9FE" />
+                </linearGradient>
+                <filter id="nodeSoftGlow" x="-10%" y="-10%" width="120%" height="120%">
+                  <feDropShadow dx="0" dy="4" stdDeviation="5" floodColor="#4F46E5" floodOpacity="0.16" />
+                </filter>
               </defs>
 
-              {/* Connecting arrows */}
-              <line x1="360" y1="92" x2="180" y2="146" stroke="#CBD5E1" strokeWidth="2" markerEnd="url(#arrowHead)" />
-              <line x1="360" y1="92" x2="540" y2="146" stroke="#CBD5E1" strokeWidth="2" markerEnd="url(#arrowHead)" />
+              {/* Soft radial backdrop */}
+              <circle cx="360" cy="275" r="215" fill="#F8F9FE" />
+
+              {/* Curved Bezier connecting paths */}
+              <path
+                d="M 270 92 Q 200 105 168 144"
+                fill="none"
+                stroke="#CBD5E1"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                markerEnd="url(#arrowHead)"
+              />
+              <path
+                d="M 450 92 Q 520 105 552 144"
+                fill="none"
+                stroke="#CBD5E1"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                markerEnd="url(#arrowHead)"
+              />
               {/* Thought -> Cognitive Bias Lens -> Emotion */}
-              <line
-                x1="275"
-                y1="196"
-                x2="300"
-                y2="248"
-                stroke="#BE123C"
-                strokeWidth="1.8"
-                strokeDasharray="4 3"
+              <path
+                d="M 248 242 Q 262 276 286 284"
+                fill="none"
+                stroke="#FB7185"
+                strokeWidth="1.9"
+                strokeDasharray="5 4"
+                strokeLinecap="round"
                 markerEnd="url(#arrowBias)"
               />
-              <line
-                x1="420"
-                y1="248"
-                x2="445"
-                y2="196"
-                stroke="#BE123C"
-                strokeWidth="1.8"
-                strokeDasharray="4 3"
+              <path
+                d="M 434 284 Q 458 276 472 242"
+                fill="none"
+                stroke="#FB7185"
+                strokeWidth="1.9"
+                strokeDasharray="5 4"
+                strokeLinecap="round"
                 markerEnd="url(#arrowBias)"
               />
               {/* Bidirectional thought <-> emotion */}
-              <line x1="282" y1="176" x2="438" y2="176" stroke="#CBD5E1" strokeWidth="2" markerEnd="url(#arrowHead)" />
-              <line x1="438" y1="188" x2="282" y2="188" stroke="#CBD5E1" strokeWidth="2" markerEnd="url(#arrowHead)" />
+              <path
+                d="M 284 176 Q 360 156 436 176"
+                fill="none"
+                stroke="#CBD5E1"
+                strokeWidth="2"
+                markerEnd="url(#arrowHead)"
+              />
+              <path
+                d="M 436 196 Q 360 216 284 196"
+                fill="none"
+                stroke="#CBD5E1"
+                strokeWidth="2"
+                markerEnd="url(#arrowHead)"
+              />
               {/* Vertical & bottom cycle */}
-              <line x1="160" y1="244" x2="160" y2="372" stroke="#CBD5E1" strokeWidth="2" markerEnd="url(#arrowHead)" />
-              <line x1="560" y1="244" x2="560" y2="372" stroke="#CBD5E1" strokeWidth="2" markerEnd="url(#arrowHead)" />
-              <line x1="286" y1="418" x2="434" y2="418" stroke="#CBD5E1" strokeWidth="2" markerEnd="url(#arrowHead)" />
-              <line x1="434" y1="432" x2="286" y2="432" stroke="#CBD5E1" strokeWidth="2" markerEnd="url(#arrowHead)" />
+              <path
+                d="M 148 244 Q 130 310 148 370"
+                fill="none"
+                stroke="#CBD5E1"
+                strokeWidth="2.2"
+                markerEnd="url(#arrowHead)"
+              />
+              <path
+                d="M 572 244 Q 590 310 572 370"
+                fill="none"
+                stroke="#CBD5E1"
+                strokeWidth="2.2"
+                markerEnd="url(#arrowHead)"
+              />
+              <path
+                d="M 288 410 Q 360 390 432 410"
+                fill="none"
+                stroke="#CBD5E1"
+                strokeWidth="2"
+                markerEnd="url(#arrowHead)"
+              />
+              <path
+                d="M 432 436 Q 360 456 288 436"
+                fill="none"
+                stroke="#CBD5E1"
+                strokeWidth="2"
+                markerEnd="url(#arrowHead)"
+              />
 
-              {/* Node 1: Situation (Sky Cobalt) */}
-              <g onClick={() => setSelectedNode('situation')} className="cursor-pointer" role="button" tabIndex={0}>
+              {/* Node 1: Situation (Electric Indigo) */}
+              <g
+                onClick={() => setSelectedNode('situation')}
+                className="cursor-pointer"
+                role="button"
+                tabIndex={0}
+                filter={selectedNode === 'situation' ? 'url(#nodeSoftGlow)' : undefined}
+              >
                 <rect
                   x="190"
                   y="12"
                   width="340"
                   height="80"
-                  rx="16"
-                  fill={selectedNode === 'situation' ? '#E0EAFF' : '#EEF4FF'}
-                  stroke="#3B5BDB"
+                  rx="20"
+                  fill={selectedNode === 'situation' ? 'url(#nodeSitGrad)' : '#F5F7FF'}
+                  stroke="#4F46E5"
                   strokeWidth={selectedNode === 'situation' ? '2.5' : '1.4'}
                 />
-                <text x="360" y="36" textAnchor="middle" fontSize="13" fontWeight="700" fill="#2B4ACB">
+                <text x="360" y="38" textAnchor="middle" fontSize="13" fontWeight="700" fill="#4338CA">
                   1. สถานการณ์
                 </text>
-                <text x="360" y="62" textAnchor="middle" fontSize="13" fill="#162033">
+                <text x="360" y="64" textAnchor="middle" fontSize="13" fill="#171D2E">
                   {wrapPreview(reflection.situation, 42)}
                 </text>
               </g>
 
-              {/* Node 2: Automatic Thoughts (Deep Thought Indigo) */}
-              <g onClick={() => setSelectedNode('automatic_thoughts')} className="cursor-pointer" role="button" tabIndex={0}>
+              {/* Node 2: Automatic Thoughts (Violet Indigo) */}
+              <g
+                onClick={() => setSelectedNode('automatic_thoughts')}
+                className="cursor-pointer"
+                role="button"
+                tabIndex={0}
+                filter={selectedNode === 'automatic_thoughts' ? 'url(#nodeSoftGlow)' : undefined}
+              >
                 <rect
                   x="30"
                   y="148"
                   width="250"
                   height="94"
-                  rx="16"
-                  fill={selectedNode === 'automatic_thoughts' ? '#E0E7FF' : '#EEF2FF'}
-                  stroke="#4338CA"
+                  rx="20"
+                  fill={selectedNode === 'automatic_thoughts' ? 'url(#nodeThoughtGrad)' : '#EEF2FF'}
+                  stroke="#6366F1"
                   strokeWidth={selectedNode === 'automatic_thoughts' ? '2.5' : '1.4'}
                 />
-                <text x="155" y="176" textAnchor="middle" fontSize="13" fontWeight="700" fill="#3730A3">
+                <text x="155" y="176" textAnchor="middle" fontSize="13" fontWeight="700" fill="#4338CA">
                   2. ความคิด
                 </text>
-                <text x="155" y="203" textAnchor="middle" fontSize="13" fill="#162033">
+                <text x="155" y="203" textAnchor="middle" fontSize="13" fill="#171D2E">
                   {wrapPreview(reflection.automatic_thoughts, 28)}
                 </text>
                 {reflection.thought_belief_percent !== null &&
                   reflection.thought_belief_percent !== undefined && (
-                    <text x="155" y="225" textAnchor="middle" fontSize="11" fill="#4338CA">
+                    <text x="155" y="225" textAnchor="middle" fontSize="11" fontWeight="600" fill="#4F46E5">
                       เชื่อ {reflection.thought_belief_percent}%
                     </text>
                   )}
               </g>
 
               {/* Node 2B: Cognitive Biases Lens (Center Bridge) */}
-              <g onClick={() => setSelectedNode('cognitive_biases')} className="cursor-pointer" role="button" tabIndex={0}>
+              <g
+                onClick={() => setSelectedNode('cognitive_biases')}
+                className="cursor-pointer"
+                role="button"
+                tabIndex={0}
+                filter={selectedNode === 'cognitive_biases' ? 'url(#nodeSoftGlow)' : undefined}
+              >
                 <rect
                   x="230"
                   y="256"
                   width="260"
                   height="82"
-                  rx="18"
-                  fill={selectedNode === 'cognitive_biases' ? '#FFE4E6' : '#FFF1F2'}
-                  stroke="#BE123C"
+                  rx="22"
+                  fill={selectedNode === 'cognitive_biases' ? 'url(#nodeBiasGrad)' : '#FFF1F2'}
+                  stroke="#E11D48"
                   strokeWidth={selectedNode === 'cognitive_biases' ? '2.5' : '1.6'}
                   strokeDasharray={biases.length === 0 ? '5 3' : undefined}
                 />
-                <text x="360" y="284" textAnchor="middle" fontSize="13" fontWeight="700" fill="#BE123C">
+                <text x="360" y="284" textAnchor="middle" fontSize="13" fontWeight="700" fill="#E11D48">
                   อคติทางความคิด ({biases.length})
                 </text>
-                <text x="360" y="312" textAnchor="middle" fontSize="12.5" fontWeight="600" fill="#162033">
+                <text x="360" y="312" textAnchor="middle" fontSize="12.5" fontWeight="600" fill="#171D2E">
                   {biasSvgPreview}
                 </text>
               </g>
 
-              {/* Node 3: Emotions (Warm Amber Insight) */}
-              <g onClick={() => setSelectedNode('emotions')} className="cursor-pointer" role="button" tabIndex={0}>
+              {/* Node 3: Emotions (Honey Amber) */}
+              <g
+                onClick={() => setSelectedNode('emotions')}
+                className="cursor-pointer"
+                role="button"
+                tabIndex={0}
+                filter={selectedNode === 'emotions' ? 'url(#nodeSoftGlow)' : undefined}
+              >
                 <rect
                   x="440"
                   y="148"
                   width="250"
                   height="94"
-                  rx="16"
-                  fill={selectedNode === 'emotions' ? '#FEF3C7' : '#FFFBEB'}
-                  stroke="#D97706"
+                  rx="20"
+                  fill={selectedNode === 'emotions' ? 'url(#nodeEmotionGrad)' : '#FFFBEB'}
+                  stroke="#F59E0B"
                   strokeWidth={selectedNode === 'emotions' ? '2.5' : '1.4'}
                 />
-                <text x="565" y="176" textAnchor="middle" fontSize="13" fontWeight="700" fill="#B45309">
+                <text x="565" y="176" textAnchor="middle" fontSize="13" fontWeight="700" fill="#D97706">
                   3. อารมณ์ (/10)
                 </text>
-                <text x="565" y="206" textAnchor="middle" fontSize="13" fill="#162033">
+                <text x="565" y="206" textAnchor="middle" fontSize="13" fill="#171D2E">
                   {wrapPreview(emotionSummary, 28)}
                 </text>
               </g>
 
-              {/* Node 4: Physical Sensations (Mint Sage Grounding) */}
-              <g onClick={() => setSelectedNode('physical_sensations')} className="cursor-pointer" role="button" tabIndex={0}>
+              {/* Node 4: Physical Sensations (Botanical Teal) */}
+              <g
+                onClick={() => setSelectedNode('physical_sensations')}
+                className="cursor-pointer"
+                role="button"
+                tabIndex={0}
+                filter={selectedNode === 'physical_sensations' ? 'url(#nodeSoftGlow)' : undefined}
+              >
                 <rect
                   x="30"
                   y="376"
                   width="255"
                   height="94"
-                  rx="16"
-                  fill={selectedNode === 'physical_sensations' ? '#D1FAE5' : '#ECFDF5'}
-                  stroke="#0F766E"
+                  rx="20"
+                  fill={selectedNode === 'physical_sensations' ? 'url(#nodeBodyGrad)' : '#F0FDFA'}
+                  stroke="#0D9488"
                   strokeWidth={selectedNode === 'physical_sensations' ? '2.5' : '1.4'}
                 />
                 <text x="157" y="404" textAnchor="middle" fontSize="13" fontWeight="700" fill="#0F766E">
                   4. ร่างกาย
                 </text>
-                <text x="157" y="432" textAnchor="middle" fontSize="13" fill="#162033">
+                <text x="157" y="432" textAnchor="middle" fontSize="13" fill="#171D2E">
                   {wrapPreview(reflection.physical_sensations, 30)}
                 </text>
               </g>
 
-              {/* Node 5: Behaviors or Urges (Soft Violet Action) */}
-              <g onClick={() => setSelectedNode('behaviors_or_urges')} className="cursor-pointer" role="button" tabIndex={0}>
+              {/* Node 5: Behaviors or Urges (Soft Violet) */}
+              <g
+                onClick={() => setSelectedNode('behaviors_or_urges')}
+                className="cursor-pointer"
+                role="button"
+                tabIndex={0}
+                filter={selectedNode === 'behaviors_or_urges' ? 'url(#nodeSoftGlow)' : undefined}
+              >
                 <rect
                   x="435"
                   y="376"
                   width="255"
                   height="94"
-                  rx="16"
-                  fill={selectedNode === 'behaviors_or_urges' ? '#EDE9FE' : '#F5F3FF'}
-                  stroke="#6D28D9"
+                  rx="20"
+                  fill={selectedNode === 'behaviors_or_urges' ? 'url(#nodeBehaviorGrad)' : '#F5F3FF'}
+                  stroke="#8B5CF6"
                   strokeWidth={selectedNode === 'behaviors_or_urges' ? '2.5' : '1.4'}
                 />
-                <text x="562" y="404" textAnchor="middle" fontSize="13" fontWeight="700" fill="#5B21B6">
+                <text x="562" y="404" textAnchor="middle" fontSize="13" fontWeight="700" fill="#7C3AED">
                   5. การกระทำ
                 </text>
-                <text x="562" y="432" textAnchor="middle" fontSize="13" fill="#162033">
+                <text x="562" y="432" textAnchor="middle" fontSize="13" fill="#171D2E">
                   {wrapPreview(reflection.behaviors_or_urges, 30)}
                 </text>
               </g>
@@ -724,13 +838,13 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
           </div>
 
           {biases.length > 0 && (
-            <div className="mt-3 space-y-2 border-t border-[#E8EDF7] pt-3">
+            <div className="mt-3 space-y-2 border-t border-[#E4E8F2] pt-3">
               {biases.map((bias, idx) => (
                 <div
                   key={`${bias.name_th}-${idx}`}
-                  className="rounded-xl border border-[#FECDD3] bg-[#FFF1F2]/60 px-3.5 py-2.5"
+                  className="rounded-xl border border-[#FECDD3] bg-[#FFF1F2]/70 px-3.5 py-2.5"
                 >
-                  <p className="text-xs font-bold text-[#9F1239]">{bias.name_th}</p>
+                  <p className="text-xs font-bold text-[#BE123C]">{bias.name_th}</p>
                   {bias.gentle_reframe_question && (
                     <p className="mt-0.5 text-xs text-[#0F766E]">{bias.gentle_reframe_question}</p>
                   )}
@@ -740,15 +854,146 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
           )}
           </div>
 
+          {/* Emotion & Belief Balance Visualizer (Strictly driven by real user data) */}
+          <div className="rounded-3xl border border-[#E4E8F2] bg-white p-5 shadow-sm">
+            <div className="mb-3.5 flex items-center justify-between gap-2">
+              <h3 className="font-play text-sm sm:text-base font-bold text-[#171D2E]">
+                ภาพรวมระดับอารมณ์ & ความเชื่อ
+              </h3>
+              <span className="text-[11px] font-medium text-[#4E5A78]">
+                ปรับแก้ได้ทางขวา
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-12 sm:items-center">
+              {/* Belief % Radial Gauge */}
+              <div className="flex items-center gap-3.5 rounded-2xl border border-[#E4E8F2] bg-[#F8F9FE] p-3.5 sm:col-span-5">
+                {(() => {
+                  const pct =
+                    reflection.thought_belief_percent !== null &&
+                    reflection.thought_belief_percent !== undefined
+                      ? Math.max(0, Math.min(100, reflection.thought_belief_percent))
+                      : null;
+                  const r = 26;
+                  const circ = 2 * Math.PI * r;
+                  const dashOffset = pct !== null ? circ - (pct / 100) * circ : circ;
+                  return (
+                    <>
+                      <svg width="68" height="68" viewBox="0 0 68 68" className="shrink-0">
+                        <circle
+                          cx="34"
+                          cy="34"
+                          r={r}
+                          fill="none"
+                          stroke="#E4E8F2"
+                          strokeWidth="7"
+                        />
+                        {pct !== null && (
+                          <circle
+                            cx="34"
+                            cy="34"
+                            r={r}
+                            fill="none"
+                            stroke="#4F46E5"
+                            strokeWidth="7"
+                            strokeLinecap="round"
+                            strokeDasharray={circ}
+                            strokeDashoffset={dashOffset}
+                            transform="rotate(-90 34 34)"
+                          />
+                        )}
+                        <text
+                          x="34"
+                          y="38"
+                          textAnchor="middle"
+                          fontSize="12"
+                          fontWeight="700"
+                          fill="#171D2E"
+                        >
+                          {pct !== null ? `${pct}%` : '—'}
+                        </text>
+                      </svg>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-bold text-[#171D2E]">เชื่อความคิดนี้</div>
+                        {pct !== null ? (
+                          <p className="mt-0.5 text-[11px] text-[#4E5A78] tabular-nums">
+                            {pct >= 75
+                              ? 'เชื่อค่อนข้างมาก ลองทบทวนมุมมองเพิ่ม'
+                              : pct >= 40
+                                ? 'เชื่อปานกลาง พอเห็นมุมอื่นบ้าง'
+                                : 'เชื่อน้อยลง เห็นมุมมองที่กว้างขึ้น'}
+                          </p>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleSelectNode('automatic_thoughts', true)}
+                            className="mt-1 text-[11px] font-semibold text-[#4F46E5] hover:underline"
+                          >
+                            + แตะให้คะแนน (%)
+                          </button>
+                        )}
+                      </div>
+                    </>
+                  );
+                })()}
+              </div>
+
+              {/* Emotion /10 Intensity Bars */}
+              <div className="space-y-2.5 sm:col-span-7">
+                {reflection.emotions.length > 0 ? (
+                  reflection.emotions.map((em, idx) => {
+                    const s10 = getEmotionScore10(em);
+                    const pct = s10 !== null ? Math.max(4, s10 * 10) : 0;
+                    const barColor =
+                      s10 === null
+                        ? 'bg-[#CBD5E1]'
+                        : s10 >= 7
+                          ? 'bg-gradient-to-r from-[#F97316] to-[#E11D48]'
+                          : s10 >= 4
+                            ? 'bg-gradient-to-r from-[#F59E0B] to-[#F97316]'
+                            : 'bg-gradient-to-r from-[#0D9488] to-[#14B8A6]';
+                    return (
+                      <div key={`${em.label}-${idx}`} className="space-y-1">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-semibold text-[#171D2E]">{em.label}</span>
+                          <span className="font-mono text-xs font-semibold text-[#4E5A78] tabular-nums">
+                            {s10 !== null ? `${s10}/10` : 'ยังไม่ให้คะแนน'}
+                          </span>
+                        </div>
+                        <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#F1F5F9]">
+                          <div
+                            className={`h-full rounded-full transition-all duration-300 ${barColor}`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })
+                ) : (
+                  <div className="flex items-center justify-between gap-2 rounded-2xl border border-dashed border-[#E4E8F2] bg-[#F8F9FE] p-3.5 text-xs text-[#4E5A78]">
+                    <span>ยังไม่มีระดับอารมณ์ (/10)</span>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectNode('emotions', true)}
+                      className="font-semibold text-[#D97706] hover:underline shrink-0"
+                    >
+                      + เพิ่มอารมณ์
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
           {belowDiagramExtra}
         </div>
 
         {/* Right Column: User Agency Direct Editor Panel at Top + Safe Place Gacha below it */}
         <div className="flex flex-col gap-6 lg:col-span-5">
-          <div id="cbt-node-editor" className="rounded-3xl border border-[#DCE4F2] bg-white p-5 shadow-sm">
+          <div id="cbt-node-editor" className="rounded-3xl border border-[#E4E8F2] bg-white p-5 shadow-sm">
             <div className="flex items-center gap-2">
-              <Edit3 className="h-4 w-4 text-[#3B5BDB]" />
-              <h3 className="font-play text-base font-bold text-[#162033]">
+              <Edit3 className="h-4 w-4 text-[#4F46E5]" />
+              <h3 className="font-play text-base font-bold text-[#171D2E]">
                 แก้ไขรายละเอียด
               </h3>
             </div>
@@ -762,7 +1007,7 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                 className={`min-h-[42px] rounded-xl px-2 py-1.5 text-xs font-medium transition-colors ${
                   selectedNode === node.key
                     ? node.activeClass
-                    : 'bg-[#F4F7FB] text-[#334155] hover:bg-[#E8EDF7]'
+                    : 'bg-[#F6F7FB] text-[#334155] hover:bg-[#EEF2FF]'
                 }`}
               >
                 {node.title}
@@ -909,16 +1154,16 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                       [selectedNode]: e.target.value,
                     })
                   }
-                  className="w-full rounded-2xl border border-[#CBD5E1] bg-[#F8FAFD] p-3.5 text-sm leading-relaxed text-[#162033] focus:border-[#3B5BDB] focus:bg-white focus:outline-none"
+                  className="w-full rounded-2xl border border-[#CBD5E1] bg-[#F8F9FE] p-3.5 text-sm leading-relaxed text-[#171D2E] focus:border-[#4F46E5] focus:bg-white focus:outline-none"
                 />
 
                 {selectedNode === 'automatic_thoughts' && (
-                  <div className="rounded-2xl border border-[#C7D4F4] bg-[#EEF4FF]/60 p-3">
+                  <div className="rounded-2xl border border-[#C7D2FE] bg-[#EEF2FF]/70 p-3">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[#162033]">
+                      <span className="text-xs font-semibold text-[#171D2E]">
                         เชื่อความคิดนี้
                       </span>
-                      <span className="font-mono text-xs font-bold text-[#3B5BDB] tabular-nums">
+                      <span className="font-mono text-xs font-bold text-[#4F46E5] tabular-nums">
                         {reflection.thought_belief_percent !== null &&
                         reflection.thought_belief_percent !== undefined
                           ? `${reflection.thought_belief_percent}%`
@@ -938,7 +1183,7 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
                         })
                       }
                       aria-label="ระดับความเชื่อในความคิด (0-100%)"
-                      className="mt-2 w-full accent-[#3B5BDB]"
+                      className="mt-2 w-full accent-[#4F46E5]"
                     />
                   </div>
                 )}
@@ -954,14 +1199,14 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
       </div>
 
       {/* 3. Reflective Mirror Summary */}
-      <div className="rounded-3xl border border-[#DCE4F2] bg-white p-5 sm:p-6 shadow-sm">
+      <div className="rounded-3xl border border-[#E4E8F2] bg-white p-5 sm:p-6 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h2 className="font-play text-lg font-bold text-[#162033]">
+            <h2 className="font-play text-lg font-bold text-[#171D2E]">
               สรุปความคิด
             </h2>
             {autoMaskedCount > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-lg bg-[#ECFDF5] px-2 py-0.5 text-[11px] font-medium text-[#0F766E]">
+              <span className="inline-flex items-center gap-1 rounded-lg bg-[#F0FDFA] px-2 py-0.5 text-[11px] font-medium text-[#0F766E]">
                 <ShieldCheck className="h-3 w-3" />
                 ซ่อนชื่อ {autoMaskedCount} จุด
               </span>
@@ -972,16 +1217,16 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
             <button
               type="button"
               onClick={() => onToggleRehydrate(!rehydrateEnabled)}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-1 text-xs font-medium text-[#162033] hover:bg-[#EEF4FF] shrink-0"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#E4E8F2] bg-[#F8F9FE] px-3 py-1 text-xs font-medium text-[#171D2E] hover:bg-[#EEF2FF] shrink-0"
             >
               {rehydrateEnabled ? (
                 <>
-                  <EyeOff className="h-3.5 w-3.5 text-[#3B5BDB]" />
+                  <EyeOff className="h-3.5 w-3.5 text-[#4F46E5]" />
                   ซ่อนชื่อจริง
                 </>
               ) : (
                 <>
-                  <Eye className="h-3.5 w-3.5 text-[#3B5BDB]" />
+                  <Eye className="h-3.5 w-3.5 text-[#4F46E5]" />
                   แสดงชื่อจริง
                 </>
               )}

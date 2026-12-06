@@ -642,6 +642,36 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
     [entries, startDate, endDate]
   );
 
+  // Real-data chronological emotion trend points (only entries with actual /10 scores)
+  const emotionTrendPoints = useMemo(() => {
+    const chrono = [...summary.filtered].sort(
+      (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+    );
+    const pts: { id: string; shortDate: string; avg10: number; topLabel: string }[] = [];
+    for (const entry of chrono) {
+      const scores = entry.cbt.emotions
+        .map((em) =>
+          typeof em.intensity_10 === 'number'
+            ? em.intensity_10
+            : em.suggested_intensity > 0
+              ? Math.round(em.suggested_intensity / 10)
+              : null
+        )
+        .filter((s): s is number => s !== null);
+      if (scores.length === 0) continue;
+      const avg10 = Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 10) / 10;
+      const d = new Date(entry.createdAt);
+      const shortDate = d.toLocaleDateString('th-TH', { day: 'numeric', month: 'short' });
+      pts.push({
+        id: entry.id,
+        shortDate,
+        avg10,
+        topLabel: entry.cbt.emotions[0]?.label ?? '',
+      });
+    }
+    return pts;
+  }, [summary.filtered]);
+
   const normStart = startDate <= endDate ? startDate : endDate;
   const normEnd = startDate <= endDate ? endDate : startDate;
 
@@ -708,39 +738,66 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
 
   if (entries.length === 0) {
     return (
-      <div className="mx-auto max-w-3xl rounded-3xl border border-[#DCE4F2] bg-white p-8 text-center shadow-sm">
-        <Lock className="mx-auto h-7 w-7 text-[#3B5BDB]" />
-        <h2 className="font-play mt-3 text-lg font-bold text-[#162033]">
-          ยังไม่มีบันทึกใน Diary
-        </h2>
-        <button
-          type="button"
-          onClick={onStartNew}
-          className="mt-5 min-h-[44px] rounded-xl bg-[#3B5BDB] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#2F4AC2]"
-        >
-          เริ่มบันทึกแรก
-        </button>
+      <div className="mx-auto max-w-3xl overflow-hidden rounded-3xl border border-[#E4E8F2] bg-white shadow-sm">
+        <div className="relative flex h-36 w-full items-center justify-center overflow-hidden bg-gradient-to-br from-[#312E81] via-[#4F46E5] to-[#0D9488] sm:h-40">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-10 -right-10 h-36 w-36 rounded-full bg-[#FB7185]/20 blur-2xl"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -bottom-10 -left-10 h-36 w-36 rounded-full bg-[#2DD4BF]/25 blur-2xl"
+          />
+          <div className="relative z-10 flex h-16 w-16 items-center justify-center rounded-2xl border border-white/25 bg-white/15 text-white backdrop-blur-xs">
+            <BookOpen className="h-8 w-8" />
+          </div>
+        </div>
+        <div className="p-8 text-center">
+          <Lock className="mx-auto h-6 w-6 text-[#4F46E5]" />
+          <h2 className="font-play mt-2.5 text-lg font-bold text-[#171D2E]">
+            ยังไม่มีบันทึกใน Diary
+          </h2>
+          <p className="mt-1 text-xs text-[#4E5A78]">
+            บันทึกแรกของคุณจะแสดงเป็นกราฟแนวโน้มอารมณ์และตารางสรุปไว้คุยกับผู้เชี่ยวชาญที่นี่
+          </p>
+          <button
+            type="button"
+            onClick={onStartNew}
+            className="mt-5 min-h-[44px] rounded-xl bg-gradient-to-r from-[#4F46E5] to-[#6366F1] px-6 py-2.5 text-sm font-semibold text-white shadow-xs hover:opacity-95"
+          >
+            เริ่มบันทึกแรก
+          </button>
+        </div>
       </div>
     );
   }
 
+  const maxEmotionCount = Math.max(1, ...summary.topEmotions.map((e) => e.count));
+
   return (
     <div className="mx-auto max-w-5xl space-y-6">
       {/* Thought Record Diary Period Header + Export Controls */}
-      <section className="rounded-3xl border border-[#DCE4F2] bg-white p-6 shadow-sm">
+      <section className="rounded-3xl border border-[#E4E8F2] bg-white p-6 shadow-sm">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-center gap-2.5">
-            <BookOpen className="h-5 w-5 text-[#3B5BDB] shrink-0" />
-            <h2 className="font-play text-2xl font-bold text-[#162033]">
-              Thought Record Diary
-            </h2>
+          <div className="flex items-center gap-3.5">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#4F46E5] to-[#0D9488] text-white shadow-xs">
+              <BookOpen className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="font-play text-xl sm:text-2xl font-bold text-[#171D2E]">
+                Thought Record Diary
+              </h2>
+              <p className="text-xs text-[#4E5A78]">
+                ติดตามแนวโน้มอารมณ์และส่งออกบันทึกสำหรับผู้เชี่ยวชาญ
+              </p>
+            </div>
           </div>
 
           <div className="no-print grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center shrink-0">
             <button
               type="button"
               onClick={openTxtExportModal}
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#3B5BDB] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#2F4AC2]"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#4F46E5] to-[#6366F1] px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:opacity-95"
             >
               <FileText className="h-4 w-4 shrink-0" />
               <span>ส่งออก .TXT</span>
@@ -750,7 +807,7 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
                 type="button"
                 onClick={openGmailConfirmModal}
                 disabled={summary.filtered.length === 0}
-                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#3B5BDB]/30 bg-[#EEF4FF] px-3.5 py-2 text-xs font-semibold text-[#2B4ACB] hover:bg-[#E0E7FF] disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#4F46E5]/30 bg-[#EEF2FF] px-3.5 py-2 text-xs font-semibold text-[#4338CA] hover:bg-[#E0E7FF] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Mail className="h-4 w-4 shrink-0" />
                 <span>ส่งเข้า Gmail</span>
@@ -760,16 +817,16 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
               type="button"
               onClick={() => window.print()}
               disabled={summary.filtered.length === 0}
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] px-3.5 py-2 text-xs font-medium text-[#162033] hover:bg-[#EEF4FF] disabled:opacity-50"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#E4E8F2] bg-[#F8F9FE] px-3.5 py-2 text-xs font-medium text-[#171D2E] hover:bg-[#EEF2FF] disabled:opacity-50"
             >
-              <Printer className="h-4 w-4 shrink-0 text-[#3B5BDB]" />
+              <Printer className="h-4 w-4 shrink-0 text-[#4F46E5]" />
               <span>พิมพ์ / PDF</span>
             </button>
           </div>
         </div>
 
         {gmailSuccessMsg && (
-          <div className="no-print mt-4 flex items-center justify-between gap-3 rounded-2xl border border-[#A7F3D0] bg-[#ECFDF5] px-4 py-3 text-xs font-medium text-[#0F766E]">
+          <div className="no-print mt-4 flex items-center justify-between gap-3 rounded-2xl border border-[#99F6E4] bg-[#F0FDFA] px-4 py-3 text-xs font-medium text-[#0F766E]">
             <span className="flex items-center gap-2">
               <CheckCircle2 className="h-4 w-4 shrink-0" />
               {gmailSuccessMsg}
@@ -786,8 +843,8 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
         )}
 
         {/* Weekly / Monthly Table Switcher ONLY */}
-        <div className="no-print mt-5 flex flex-col gap-3 border-t border-[#E8EDF7] pt-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-1 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] p-1">
+        <div className="no-print mt-5 flex flex-col gap-3 border-t border-[#E4E8F2] pt-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center gap-1 rounded-xl border border-[#E4E8F2] bg-[#F8F9FE] p-1">
             {(['weekly', 'monthly'] as DiaryPeriod[]).map((key) => (
               <button
                 key={key}
@@ -795,8 +852,8 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
                 onClick={() => applyPeriodMode(key)}
                 className={`min-h-[36px] rounded-lg px-4 py-1.5 text-xs font-medium transition-colors ${
                   period === key
-                    ? 'bg-[#3B5BDB] text-white'
-                    : 'text-[#4A5873] hover:text-[#162033]'
+                    ? 'bg-[#4F46E5] text-white'
+                    : 'text-[#4E5A78] hover:text-[#171D2E]'
                 }`}
               >
                 {PERIOD_LABELS[key]}
@@ -809,20 +866,20 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
               <button
                 type="button"
                 onClick={() => stepWeek(-1)}
-                className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#DCE4F2] bg-white px-2.5 text-xs font-medium text-[#334155] hover:bg-[#EEF4FF]"
+                className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#E4E8F2] bg-white px-2.5 text-xs font-medium text-[#334155] hover:bg-[#EEF2FF]"
                 aria-label="สัปดาห์ก่อนหน้า"
               >
                 <ChevronLeft className="h-4 w-4" />
                 7 วันก่อน
               </button>
-              <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#EEF4FF] px-3 py-1.5 text-xs font-semibold text-[#2B4ACB] tabular-nums">
+              <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#EEF2FF] px-3 py-1.5 text-xs font-semibold text-[#4338CA] tabular-nums">
                 <Calendar className="h-3.5 w-3.5" />
                 {formatThaiDateShort(normStart)} – {formatThaiDateShort(normEnd)}
               </span>
               <button
                 type="button"
                 onClick={() => stepWeek(1)}
-                className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#DCE4F2] bg-white px-2.5 text-xs font-medium text-[#334155] hover:bg-[#EEF4FF]"
+                className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#E4E8F2] bg-white px-2.5 text-xs font-medium text-[#334155] hover:bg-[#EEF2FF]"
                 aria-label="สัปดาห์ถัดไป"
               >
                 ถัดไป
@@ -834,7 +891,7 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
               <button
                 type="button"
                 onClick={() => handleSelectMonth(shiftYearMonth(selectedMonth, -1))}
-                className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-[#DCE4F2] bg-white text-[#334155] hover:bg-[#EEF4FF]"
+                className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-[#E4E8F2] bg-white text-[#334155] hover:bg-[#EEF2FF]"
                 aria-label="เดือนก่อนหน้า"
               >
                 <ChevronLeft className="h-4 w-4" />
@@ -843,12 +900,12 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
                 type="month"
                 value={selectedMonth}
                 onChange={(e) => handleSelectMonth(e.target.value)}
-                className="min-h-[36px] rounded-lg border border-[#DCE4F2] bg-white px-2.5 text-xs font-medium text-[#162033]"
+                className="min-h-[36px] rounded-lg border border-[#E4E8F2] bg-white px-2.5 text-xs font-medium text-[#171D2E]"
               />
               <button
                 type="button"
                 onClick={() => handleSelectMonth(shiftYearMonth(selectedMonth, 1))}
-                className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-[#DCE4F2] bg-white text-[#334155] hover:bg-[#EEF4FF]"
+                className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-[#E4E8F2] bg-white text-[#334155] hover:bg-[#EEF2FF]"
                 aria-label="เดือนถัดไป"
               >
                 <ChevronRight className="h-4 w-4" />
@@ -858,24 +915,24 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
         </div>
 
         {/* Print-only Date Range Header */}
-        <div className="hidden print-only mt-3 text-xs text-[#4A5873]">
+        <div className="hidden print-only mt-3 text-xs text-[#4E5A78]">
           ช่วงวันที่: {formatThaiDateShort(normStart)} – {formatThaiDateShort(normEnd)} ({activePeriodLabel})
         </div>
 
         {/* Aggregated Insights Overview */}
         <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <div className="rounded-2xl bg-[#EEF4FF] p-4">
-            <div className="text-xs font-semibold text-[#2B4ACB]">บันทึกในช่วงนี้</div>
-            <div className="font-play mt-1 text-2xl font-bold text-[#162033] tabular-nums">
-              {summary.filtered.length} <span className="text-sm font-normal text-[#4A5873]">รายการ</span>
+          <div className="rounded-2xl bg-[#EEF2FF] p-4">
+            <div className="text-xs font-semibold text-[#4338CA]">บันทึกในช่วงนี้</div>
+            <div className="font-play mt-1 text-2xl font-bold text-[#171D2E] tabular-nums">
+              {summary.filtered.length} <span className="text-sm font-normal text-[#4E5A78]">รายการ</span>
             </div>
-            <div className="mt-0.5 text-[11px] text-[#4A5873] tabular-nums">
+            <div className="mt-0.5 text-[11px] text-[#4E5A78] tabular-nums">
               รวม {summary.uniqueDaysCount} วันที่มีการบันทึก
             </div>
           </div>
 
           <div className="rounded-2xl bg-[#FFFBEB] p-4">
-            <div className="text-xs font-semibold text-[#B45309]">อารมณ์ที่พบบ่อย & คะแนนเฉลี่ย</div>
+            <div className="text-xs font-semibold text-[#D97706]">อารมณ์ที่พบบ่อย & คะแนนเฉลี่ย</div>
             {summary.topEmotions.length > 0 ? (
               <div className="mt-1.5 space-y-1 text-xs text-[#334155] tabular-nums">
                 {summary.topEmotions.slice(0, 3).map((e) => (
@@ -892,7 +949,7 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
             )}
           </div>
 
-          <div className="rounded-2xl bg-[#ECFDF5] p-4">
+          <div className="rounded-2xl bg-[#F0FDFA] p-4">
             <div className="text-xs font-semibold text-[#0F766E]">ประเด็นความเครียดหลักที่พบ</div>
             {summary.stressors.length > 0 ? (
               <ul className="mt-1.5 space-y-1 text-xs text-[#334155] list-disc list-inside">
@@ -907,11 +964,192 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
             )}
           </div>
         </div>
+
+        {/* Real-Data Mood Visualizations (Trend Chart + Top Emotion Bars) */}
+        {summary.filtered.length > 0 && (
+          <div className="no-print mt-4 grid grid-cols-1 gap-4 lg:grid-cols-12">
+            {/* Emotion Intensity Trend SVG */}
+            <div className="rounded-2xl border border-[#E4E8F2] bg-[#F8F9FE] p-4 lg:col-span-7">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <h3 className="font-play text-xs sm:text-sm font-bold text-[#171D2E]">
+                  กราฟแนวโน้มระดับอารมณ์ (/10)
+                </h3>
+                <span className="text-[11px] text-[#4E5A78] tabular-nums">
+                  {emotionTrendPoints.length > 0
+                    ? `${emotionTrendPoints.length} รายการที่มีคะแนน`
+                    : 'ยังไม่มีคะแนน'}
+                </span>
+              </div>
+
+              {emotionTrendPoints.length > 0 ? (
+                <div className="w-full overflow-x-auto">
+                  <svg
+                    viewBox="0 0 460 155"
+                    className="h-36 w-full min-w-[320px] select-none"
+                    role="img"
+                    aria-label="กราฟแสดงแนวโน้มคะแนนอารมณ์เต็ม 10 ตามลำดับเวลา"
+                  >
+                    <defs>
+                      <linearGradient id="diaryTrendArea" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#4F46E5" stopOpacity="0.24" />
+                        <stop offset="100%" stopColor="#4F46E5" stopOpacity="0.01" />
+                      </linearGradient>
+                    </defs>
+
+                    {/* Horizontal Reference Grid (0, 5, 10) */}
+                    {[
+                      { val: 10, y: 20 },
+                      { val: 5, y: 70 },
+                      { val: 0, y: 120 },
+                    ].map((g) => (
+                      <g key={g.val}>
+                        <line
+                          x1="34"
+                          y1={g.y}
+                          x2="442"
+                          y2={g.y}
+                          stroke="#E4E8F2"
+                          strokeWidth="1"
+                          strokeDasharray={g.val === 5 ? '3 3' : undefined}
+                        />
+                        <text x="26" y={g.y + 4} textAnchor="end" fontSize="10" fill="#64748B">
+                          {g.val}
+                        </text>
+                      </g>
+                    ))}
+
+                    {(() => {
+                      const padLeft = 52;
+                      const padRight = 426;
+                      const usableW = padRight - padLeft;
+                      const coords = emotionTrendPoints.map((pt, i) => {
+                        const x =
+                          emotionTrendPoints.length === 1
+                            ? (padLeft + padRight) / 2
+                            : padLeft + (i / (emotionTrendPoints.length - 1)) * usableW;
+                        const y = 120 - (Math.max(0, Math.min(10, pt.avg10)) / 10) * 100;
+                        return { ...pt, x, y };
+                      });
+
+                      const linePoints = coords.map((c) => `${c.x},${c.y}`).join(' ');
+                      const areaPath =
+                        coords.length > 1
+                          ? `M ${coords[0].x} 120 L ${coords.map((c) => `${c.x} ${c.y}`).join(' L ')} L ${coords[coords.length - 1].x} 120 Z`
+                          : '';
+
+                      return (
+                        <>
+                          {coords.length > 1 && (
+                            <>
+                              <path d={areaPath} fill="url(#diaryTrendArea)" />
+                              <polyline
+                                fill="none"
+                                stroke="#4F46E5"
+                                strokeWidth="2.5"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                points={linePoints}
+                              />
+                            </>
+                          )}
+                          {coords.map((c, idx) => (
+                            <g key={c.id}>
+                              <circle
+                                cx={c.x}
+                                cy={c.y}
+                                r="5.5"
+                                fill="#FFFFFF"
+                                stroke={c.avg10 >= 7 ? '#E11D48' : c.avg10 >= 4 ? '#F59E0B' : '#0D9488'}
+                                strokeWidth="3"
+                              />
+                              <text
+                                x={c.x}
+                                y={Math.max(12, c.y - 9)}
+                                textAnchor="middle"
+                                fontSize="10"
+                                fontWeight="700"
+                                fill="#171D2E"
+                              >
+                                {c.avg10}
+                              </text>
+                              {(coords.length <= 7 || idx === 0 || idx === coords.length - 1 || idx % 2 === 0) && (
+                                <text
+                                  x={c.x}
+                                  y="142"
+                                  textAnchor="middle"
+                                  fontSize="9.5"
+                                  fill="#4E5A78"
+                                >
+                                  {c.shortDate}
+                                </text>
+                              )}
+                            </g>
+                          ))}
+                        </>
+                      );
+                    })()}
+                  </svg>
+                </div>
+              ) : (
+                <div className="flex h-28 items-center justify-center rounded-xl border border-dashed border-[#E4E8F2] bg-white px-4 text-center text-xs text-[#64748B]">
+                  ยังไม่มีคะแนนอารมณ์ (/10) ในช่วงเวลานี้ — เพิ่มคะแนนได้ในหน้าเรียบเรียงหรือกรอก Diary
+                </div>
+              )}
+            </div>
+
+            {/* Emotion Frequency & Intensity Bars */}
+            <div className="rounded-2xl border border-[#E4E8F2] bg-[#F8F9FE] p-4 lg:col-span-5">
+              <div className="mb-2.5 flex items-center justify-between gap-2">
+                <h3 className="font-play text-xs sm:text-sm font-bold text-[#171D2E]">
+                  สัดส่วนอารมณ์ที่พบ
+                </h3>
+                <span className="text-[11px] text-[#4E5A78]">
+                  ความถี่ & ค่าเฉลี่ย
+                </span>
+              </div>
+
+              {summary.topEmotions.length > 0 ? (
+                <div className="space-y-2.5">
+                  {summary.topEmotions.slice(0, 4).map((e, i) => {
+                    const widthPct = Math.max(12, Math.round((e.count / maxEmotionCount) * 100));
+                    const barColors = [
+                      'bg-gradient-to-r from-[#4F46E5] to-[#7C3AED]',
+                      'bg-gradient-to-r from-[#0D9488] to-[#14B8A6]',
+                      'bg-gradient-to-r from-[#F59E0B] to-[#F97316]',
+                      'bg-gradient-to-r from-[#FB7185] to-[#E11D48]',
+                    ];
+                    return (
+                      <div key={e.label} className="space-y-1">
+                        <div className="flex items-center justify-between text-xs tabular-nums">
+                          <span className="font-semibold text-[#171D2E] truncate">{e.label}</span>
+                          <span className="text-[11px] text-[#4E5A78] shrink-0">
+                            {e.count} ครั้ง
+                            {e.avgScore10 !== null ? ` · ${e.avgScore10}/10` : ''}
+                          </span>
+                        </div>
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-[#E4E8F2]">
+                          <div
+                            className={`h-full rounded-full ${barColors[i % barColors.length]}`}
+                            style={{ width: `${widthPct}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="flex h-28 items-center justify-center rounded-xl border border-dashed border-[#E4E8F2] bg-white px-4 text-center text-xs text-[#64748B]">
+                  ยังไม่มีข้อมูลอารมณ์ในช่วงวันที่เลือก
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Weekly / Monthly Thought Record Diary Table (Original Daily Form Columns) */}
       {summary.filtered.length === 0 ? (
-        <div className="rounded-3xl border border-[#DCE4F2] bg-white p-6 text-center text-sm text-[#4A5873]">
+        <div className="rounded-3xl border border-[#E4E8F2] bg-white p-6 text-center text-sm text-[#4E5A78]">
           ไม่พบบันทึกใน{period === 'weekly' ? 'สัปดาห์นี้' : 'เดือนนี้'} ({formatThaiDateShort(normStart)} – {formatThaiDateShort(normEnd)}) — ลองเลื่อนสัปดาห์/เดือนด้านบน
         </div>
       ) : (
@@ -932,17 +1170,17 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
                   key={`mobile-${entry.id}`}
                   className={`rounded-3xl border p-4 shadow-sm space-y-3 ${
                     isDirect
-                      ? 'border-[#CBE7DF] bg-[#F0FDF9]/70'
-                      : 'border-[#DCE4F2] bg-white'
+                      ? 'border-[#99F6E4] bg-[#F0FDFA]/70'
+                      : 'border-[#E4E8F2] bg-white'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2 border-b border-[#EEF2F7] pb-2.5">
                     <div>
-                      <div className="text-xs font-bold text-[#162033] tabular-nums">
+                      <div className="text-xs font-bold text-[#171D2E] tabular-nums">
                         #{idx + 1} · {dateLabel}
                       </div>
                       {isDirect && (
-                        <span className="mt-1 inline-block rounded-md bg-[#D1FAE5] px-2 py-0.5 text-[10px] font-semibold text-[#0F766E]">
+                        <span className="mt-1 inline-block rounded-md bg-[#CCFBF1] px-2 py-0.5 text-[10px] font-semibold text-[#0F766E]">
                           บันทึกตรงถึงผู้บำบัด
                         </span>
                       )}
@@ -952,9 +1190,9 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
                         type="button"
                         onClick={() => downloadPlainText(entry)}
                         aria-label="ส่งออกรายการนี้เป็น .TXT"
-                        className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[#DCE4F2] bg-white px-3 py-1.5 text-xs font-medium text-[#162033] hover:bg-[#EEF4FF]"
+                        className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[#E4E8F2] bg-white px-3 py-1.5 text-xs font-medium text-[#171D2E] hover:bg-[#EEF2FF]"
                       >
-                        <FileText className="h-3.5 w-3.5 text-[#3B5BDB]" />
+                        <FileText className="h-3.5 w-3.5 text-[#4F46E5]" />
                         .TXT
                       </button>
                       <button
@@ -970,25 +1208,25 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
 
                   <div className="space-y-2 text-xs leading-relaxed">
                     <div>
-                      <span className="font-semibold text-[#2B4ACB]">1. สถานการณ์: </span>
-                      <span className="text-[#162033]">
+                      <span className="font-semibold text-[#4F46E5]">1. สถานการณ์: </span>
+                      <span className="text-[#171D2E]">
                         {entry.cbt.situation || 'ยังไม่ระบุ'}
                       </span>
                     </div>
 
                     <div>
-                      <span className="font-semibold text-[#3730A3]">2. ความคิด: </span>
-                      <span className="text-[#162033]">
+                      <span className="font-semibold text-[#6366F1]">2. ความคิด: </span>
+                      <span className="text-[#171D2E]">
                         {entry.cbt.automatic_thoughts || 'ยังไม่ระบุ'}
                       </span>
                       {entry.cbt.thought_belief_percent !== null &&
                         entry.cbt.thought_belief_percent !== undefined && (
-                          <span className="ml-1.5 font-semibold text-[#3B5BDB]">
+                          <span className="ml-1.5 font-semibold text-[#4F46E5]">
                             (เชื่อ {entry.cbt.thought_belief_percent}%)
                           </span>
                         )}
                       {entry.cbt.cognitive_biases && entry.cbt.cognitive_biases.length > 0 && (
-                        <div className="mt-0.5 font-medium text-[#BE123C]">
+                        <div className="mt-0.5 font-medium text-[#E11D48]">
                           อคติ:{' '}
                           {entry.cbt.cognitive_biases
                             .map((b) => b.name_th.split('(')[0].trim())
@@ -998,8 +1236,8 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
                     </div>
 
                     <div>
-                      <span className="font-semibold text-[#B45309]">3. ความรู้สึก: </span>
-                      <span className="text-[#162033] tabular-nums">
+                      <span className="font-semibold text-[#D97706]">3. ความรู้สึก: </span>
+                      <span className="text-[#171D2E] tabular-nums">
                         {entry.cbt.emotions.length > 0
                           ? entry.cbt.emotions.map((e) => formatEmotionLabel(e)).join(', ')
                           : 'ยังไม่ระบุ'}
@@ -1049,9 +1287,9 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
             })}
           </div>
 
-          <div className="hidden md:block print:block overflow-x-auto rounded-3xl border border-[#DCE4F2] bg-white shadow-sm">
+          <div className="hidden md:block print:block overflow-x-auto rounded-3xl border border-[#E4E8F2] bg-white shadow-sm">
             <table className="w-full min-w-[900px] text-left text-xs">
-              <thead className="border-b border-[#E8EDF7] bg-[#F8FAFD] text-[#4A5873]">
+              <thead className="border-b border-[#EAEEF8] bg-[#F8F9FE] text-[#4E5A78]">
                 <tr>
                   <th className="px-4 py-3.5 font-semibold">วัน-เวลา</th>
                   <th className="px-4 py-3.5 font-semibold">1. สถานการณ์</th>
@@ -1076,15 +1314,15 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
                   return (
                     <tr
                       key={entry.id}
-                      className={`align-top ${isDirect ? 'bg-[#F0FDF9]/55 hover:bg-[#ECFDF5]/80' : 'hover:bg-[#F8FAFD]'}`}
+                      className={`align-top ${isDirect ? 'bg-[#F0FDFA]/55 hover:bg-[#CCFBF1]/35' : 'hover:bg-[#F8F9FE]'}`}
                     >
-                      <td className="px-4 py-3.5 whitespace-nowrap tabular-nums text-[#4A5873]">
+                      <td className="px-4 py-3.5 whitespace-nowrap tabular-nums text-[#4E5A78]">
                         <div>
                           <span className="mr-1 font-semibold text-[#64748B]">#{idx + 1}</span>
                           {dateLabel}
                         </div>
                         {isDirect && (
-                          <div className="mt-1 inline-block rounded-md bg-[#D1FAE5] px-1.5 py-0.5 text-[10px] font-semibold text-[#0F766E]">
+                          <div className="mt-1 inline-block rounded-md bg-[#CCFBF1] px-1.5 py-0.5 text-[10px] font-semibold text-[#0F766E]">
                             บันทึกตรงถึงผู้บำบัด
                           </div>
                         )}
@@ -1100,12 +1338,12 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
                         </div>
                         {entry.cbt.thought_belief_percent !== null &&
                           entry.cbt.thought_belief_percent !== undefined && (
-                            <div className="mt-1 text-[11px] font-medium text-[#3B5BDB]">
+                            <div className="mt-1 text-[11px] font-medium text-[#4F46E5]">
                               เชื่อความคิดนี้ {entry.cbt.thought_belief_percent}%
                             </div>
                           )}
                         {entry.cbt.cognitive_biases && entry.cbt.cognitive_biases.length > 0 && (
-                          <div className="mt-1 text-[11px] font-medium text-[#BE123C]">
+                          <div className="mt-1 text-[11px] font-medium text-[#E11D48]">
                             อคติ:{' '}
                             {entry.cbt.cognitive_biases
                               .map((b) => b.name_th.split('(')[0].trim())
@@ -1122,22 +1360,22 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
                           <span className="text-[#94A3B8]">ยังไม่ระบุ</span>
                         )}
                       </td>
-                      <td className="px-4 py-3.5 max-w-[140px] leading-relaxed text-[#4A5873]">
+                      <td className="px-4 py-3.5 max-w-[140px] leading-relaxed text-[#4E5A78]">
                         {entry.cbt.physical_sensations || (
                           <span className="text-[#94A3B8]">ยังไม่ระบุ</span>
                         )}
                       </td>
-                      <td className="px-4 py-3.5 max-w-[150px] leading-relaxed text-[#162033]">
+                      <td className="px-4 py-3.5 max-w-[150px] leading-relaxed text-[#171D2E]">
                         {entry.cbt.behaviors_or_urges || (
                           <span className="text-[#94A3B8]">ยังไม่ระบุ</span>
                         )}
                       </td>
-                      <td className="px-4 py-3.5 max-w-[190px] leading-relaxed text-[#162033]">
+                      <td className="px-4 py-3.5 max-w-[190px] leading-relaxed text-[#171D2E]">
                         {empathicText && (
-                          <div className="text-[#4A5873]">{empathicText}</div>
+                          <div className="text-[#4E5A78]">{empathicText}</div>
                         )}
                         {therapistNote ? (
-                          <div className={empathicText ? 'mt-1 font-medium text-[#162033]' : ''}>
+                          <div className={empathicText ? 'mt-1 font-medium text-[#171D2E]' : ''}>
                             {therapistNote}
                           </div>
                         ) : (
@@ -1150,9 +1388,9 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
                             type="button"
                             onClick={() => downloadPlainText(entry)}
                             title="ส่งออกรายการนี้เป็น .TXT"
-                            className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-[#DCE4F2] bg-white px-2.5 py-1 text-xs text-[#162033] hover:bg-[#EEF4FF]"
+                            className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-[#E4E8F2] bg-white px-2.5 py-1 text-xs text-[#171D2E] hover:bg-[#EEF2FF]"
                           >
-                            <FileText className="h-3.5 w-3.5 text-[#3B5BDB]" />
+                            <FileText className="h-3.5 w-3.5 text-[#4F46E5]" />
                             .TXT
                           </button>
                           <button
@@ -1186,17 +1424,17 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
           aria-modal="true"
           aria-labelledby="txt-export-title"
         >
-          <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-3xl border border-[#DCE4F2] bg-white p-6 shadow-xl">
+          <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-3xl border border-[#E4E8F2] bg-white p-6 shadow-xl">
             <div className="flex items-start justify-between gap-4">
               <div className="flex items-center gap-2.5">
-                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#EEF4FF] text-[#3B5BDB]">
+                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#EEF2FF] text-[#4F46E5]">
                   <FileText className="h-5 w-5" />
                 </div>
                 <div>
-                  <h3 id="txt-export-title" className="font-play text-lg font-bold text-[#162033]">
+                  <h3 id="txt-export-title" className="font-play text-lg font-bold text-[#171D2E]">
                     ส่งออกตาราง Thought Record (.TXT)
                   </h3>
-                  <p className="text-xs text-[#4A5873]">
+                  <p className="text-xs text-[#4E5A78]">
                     เลือกช่วงวันที่ที่ต้องการรวมเป็นตารางทุกวันที่บันทึก
                   </p>
                 </div>
@@ -1219,7 +1457,7 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
                   setExportStartDate(normStart);
                   setExportEndDate(normEnd);
                 }}
-                className="rounded-lg border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-1.5 text-xs font-medium text-[#334155] hover:bg-[#EEF4FF]"
+                className="rounded-lg border border-[#E4E8F2] bg-[#F8F9FE] px-3 py-1.5 text-xs font-medium text-[#334155] hover:bg-[#EEF2FF]"
               >
                 ช่วงที่แสดงอยู่
               </button>
@@ -1230,7 +1468,7 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
                   setExportStartDate(addDaysToKey(end, -6));
                   setExportEndDate(end);
                 }}
-                className="rounded-lg border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-1.5 text-xs font-medium text-[#334155] hover:bg-[#EEF4FF]"
+                className="rounded-lg border border-[#E4E8F2] bg-[#F8F9FE] px-3 py-1.5 text-xs font-medium text-[#334155] hover:bg-[#EEF2FF]"
               >
                 7 วันล่าสุด (รายสัปดาห์)
               </button>
@@ -1241,7 +1479,7 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
                   setExportStartDate(bounds.start);
                   setExportEndDate(bounds.end);
                 }}
-                className="rounded-lg border border-[#DCE4F2] bg-[#F8FAFD] px-3 py-1.5 text-xs font-medium text-[#334155] hover:bg-[#EEF4FF]"
+                className="rounded-lg border border-[#E4E8F2] bg-[#F8F9FE] px-3 py-1.5 text-xs font-medium text-[#334155] hover:bg-[#EEF2FF]"
               >
                 เดือนนี้ (รายเดือน)
               </button>
@@ -1251,53 +1489,53 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
                   setExportStartDate(earliestDay);
                   setExportEndDate(latestDay);
                 }}
-                className="rounded-lg border border-[#3B5BDB]/30 bg-[#EEF4FF] px-3 py-1.5 text-xs font-semibold text-[#2B4ACB] hover:bg-[#E0E7FF]"
+                className="rounded-lg border border-[#4F46E5]/30 bg-[#EEF2FF] px-3 py-1.5 text-xs font-semibold text-[#4F46E5] hover:bg-[#E0E7FF]"
               >
                 ทุกวันที่บันทึก ({entries.length} รายการ)
               </button>
             </div>
 
             {/* Date Range Inputs */}
-            <div className="mt-3 grid grid-cols-1 gap-3 rounded-2xl border border-[#E8EDF7] bg-[#F8FAFD] p-3.5 sm:grid-cols-2">
-              <label className="block text-xs font-semibold text-[#162033]">
+            <div className="mt-3 grid grid-cols-1 gap-3 rounded-2xl border border-[#EAEEF8] bg-[#F8F9FE] p-3.5 sm:grid-cols-2">
+              <label className="block text-xs font-semibold text-[#171D2E]">
                 ตั้งแต่วันที่
                 <input
                   type="date"
                   value={exportStartDate}
                   onChange={(e) => setExportStartDate(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-[#DCE4F2] bg-white px-3 py-2 text-xs text-[#162033]"
+                  className="mt-1 w-full rounded-xl border border-[#E4E8F2] bg-white px-3 py-2 text-xs text-[#171D2E]"
                 />
               </label>
-              <label className="block text-xs font-semibold text-[#162033]">
+              <label className="block text-xs font-semibold text-[#171D2E]">
                 ถึงวันที่
                 <input
                   type="date"
                   value={exportEndDate}
                   onChange={(e) => setExportEndDate(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-[#DCE4F2] bg-white px-3 py-2 text-xs text-[#162033]"
+                  className="mt-1 w-full rounded-xl border border-[#E4E8F2] bg-white px-3 py-2 text-xs text-[#171D2E]"
                 />
               </label>
             </div>
 
-            <div className="mt-3 flex items-center justify-between text-xs text-[#4A5873] tabular-nums">
+            <div className="mt-3 flex items-center justify-between text-xs text-[#4E5A78] tabular-nums">
               <span>
-                ช่วงที่จะส่งออก: <strong className="text-[#162033]">{formatThaiDateShort(exportStartDate <= exportEndDate ? exportStartDate : exportEndDate)} – {formatThaiDateShort(exportStartDate <= exportEndDate ? exportEndDate : exportStartDate)}</strong>
+                ช่วงที่จะส่งออก: <strong className="text-[#171D2E]">{formatThaiDateShort(exportStartDate <= exportEndDate ? exportStartDate : exportEndDate)} – {formatThaiDateShort(exportStartDate <= exportEndDate ? exportEndDate : exportStartDate)}</strong>
               </span>
-              <span className="font-semibold text-[#3B5BDB]">
+              <span className="font-semibold text-[#4F46E5]">
                 {exportSummary.uniqueDaysCount} วัน · {exportSummary.filtered.length} รายการ
               </span>
             </div>
 
             {/* Live Table Preview */}
-            <pre className="mt-2.5 max-h-64 overflow-auto whitespace-pre rounded-2xl border border-[#E2E8F5] bg-[#0F172A] p-3.5 font-mono text-[11px] leading-relaxed text-[#E2E8F0]">
+            <pre className="mt-2.5 max-h-64 overflow-auto whitespace-pre rounded-2xl border border-[#EAEEF8] bg-[#0F172A] p-3.5 font-mono text-[11px] leading-relaxed text-[#E2E8F0]">
               {exportPreviewText}
             </pre>
 
-            <div className="mt-4 flex flex-col-reverse gap-2.5 border-t border-[#E8EDF7] pt-4 sm:flex-row sm:items-center sm:justify-end">
+            <div className="mt-4 flex flex-col-reverse gap-2.5 border-t border-[#EAEEF8] pt-4 sm:flex-row sm:items-center sm:justify-end">
               <button
                 type="button"
                 onClick={() => setShowTxtExportModal(false)}
-                className="min-h-[44px] rounded-xl border border-[#DCE4F2] bg-white px-4 py-2 text-xs font-medium text-[#334155] hover:bg-[#F8FAFD]"
+                className="min-h-[44px] rounded-xl border border-[#E4E8F2] bg-white px-4 py-2 text-xs font-medium text-[#334155] hover:bg-[#F8F9FE]"
               >
                 ปิด
               </button>
@@ -1313,7 +1551,7 @@ export const LocalHistoryAndExport: React.FC<LocalHistoryAndExportProps> = ({
                   );
                   setShowTxtExportModal(false);
                 }}
-                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#3B5BDB] px-5 py-2 text-xs font-semibold text-white hover:bg-[#2F4AC2] disabled:cursor-not-allowed disabled:bg-[#B4C0DB]"
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#4F46E5] to-[#7C3AED] px-5 py-2 text-xs font-semibold text-white hover:opacity-95 disabled:cursor-not-allowed disabled:bg-[#CBD5E1] disabled:from-[#CBD5E1] disabled:to-[#CBD5E1]"
               >
                 <Download className="h-4 w-4" />
                 ดาวน์โหลดตาราง .TXT ({exportSummary.filtered.length} รายการ)

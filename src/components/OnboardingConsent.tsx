@@ -112,10 +112,10 @@ export const OnboardingConsent: React.FC<OnboardingConsentProps> = ({
   return (
     <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:py-12">
       {/* First-Screen Hero & Emergency Safety Access */}
-      <div className="mb-8 rounded-3xl border border-[#DCE4F2] bg-white p-6 sm:p-8 shadow-sm">
+      <div className="mb-8 rounded-3xl border border-[#E4E8F2] bg-white p-6 sm:p-8 shadow-sm">
         <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
           <div className="max-w-2xl">
-            <div className="flex items-center gap-2 text-xs font-medium text-[#4A5873]">
+            <div className="flex items-center gap-2 text-xs font-medium text-[#4E5A78]">
               <span>อายุ 18 ปีขึ้นไป</span>
               <span aria-hidden="true">·</span>
               <span>ใช้งานฟรี</span>
@@ -124,23 +124,23 @@ export const OnboardingConsent: React.FC<OnboardingConsentProps> = ({
             </div>
 
             <div className="mt-3 flex items-center gap-3.5">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#EEF2FF] text-[#3B5BDB]">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#4F46E5] to-[#7C3AED] text-white shadow-xs">
                 <Sparkles className="h-6 w-6" />
               </div>
               <div>
-                <h1 className="font-play text-3xl font-bold tracking-tight text-[#162033] sm:text-4xl">
-                  KitArRai <span className="font-normal text-[#3B5BDB]">(คิดอะไร)</span>
+                <h1 className="font-play text-3xl font-bold tracking-tight text-[#171D2E] sm:text-4xl">
+                  KitArRai <span className="font-normal text-[#4F46E5]">(คิดอะไร)</span>
                 </h1>
               </div>
             </div>
 
-            <p className="mt-4 text-base font-semibold leading-relaxed text-[#162033]">
+            <p className="mt-4 text-base font-semibold leading-relaxed text-[#171D2E]">
               คิดอะไรหรือเครียดเรื่องไหน บ่นให้ฟังได้ เราช่วยจัดระบบความคิดให้
             </p>
             <p className="mt-1 text-sm leading-relaxed text-[#334155]">
               เล่าได้ทั้งเสียงและข้อความ ระบบซ่อนชื่อจริงให้อัตโนมัติและสรุปเป็น Thought Record Diary ไว้คุยกับผู้เชี่ยวชาญ
             </p>
-            <p className="mt-2 text-xs text-[#52607A]">
+            <p className="mt-2 text-xs text-[#4E5A78]">
               * ใช้สะท้อนความคิดด้วยตนเองเท่านั้น <strong>ไม่ใช่การวินิจฉัยโรคหรือบริการฉุกเฉิน</strong>
             </p>
           </div>
@@ -386,17 +386,17 @@ export const OnboardingConsent: React.FC<OnboardingConsentProps> = ({
 
       {/* Unified Consent Form */}
       <form onSubmit={handleSubmit} className="space-y-5">
-        <section className="rounded-3xl border border-[#DCE4F2] bg-white p-6 sm:p-7 shadow-sm">
+        <section className="rounded-3xl border border-[#E4E8F2] bg-white p-6 sm:p-7 shadow-sm">
           <div className="flex items-start gap-3">
-            <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#3B5BDB]" />
+            <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#4F46E5]" />
             <div>
-              <h2 className="font-play text-lg font-bold text-[#162033]">
+              <h2 className="font-play text-lg font-bold text-[#171D2E]">
                 ข้อตกลงก่อนเริ่มใช้งาน
               </h2>
             </div>
           </div>
 
-          <div className="mt-3 rounded-2xl border border-[#E2E8F5] bg-[#F8FAFD] p-3.5 text-xs leading-relaxed text-[#334155]">
+          <div className="mt-3 rounded-2xl border border-[#EAEEF8] bg-[#F8F9FE] p-3.5 text-xs leading-relaxed text-[#334155]">
             <ul className="space-y-1 list-disc list-inside">
               <li>สำหรับผู้มีอายุ <strong>18 ปีขึ้นไป</strong> · ไม่ใช่บริการรักษาหรือรับแจ้งเหตุฉุกเฉิน</li>
               <li><strong>ซ่อนชื่อ/เบอร์โทรอัตโนมัติบนเครื่อง</strong> ก่อนจัดระบบความคิด (ไม่นำข้อมูลไปฝึกโมเดล)</li>
@@ -405,24 +405,24 @@ export const OnboardingConsent: React.FC<OnboardingConsentProps> = ({
           </div>
 
           {/* Combined Single Consent Checkbox */}
-          <label className="mt-4 flex min-h-[50px] cursor-pointer items-start gap-3.5 rounded-2xl border border-[#C7D4F4] bg-[#EEF4FF]/60 p-3.5 transition-colors hover:border-[#3B5BDB]">
+          <label className="mt-4 flex min-h-[50px] cursor-pointer items-start gap-3.5 rounded-2xl border border-[#C7D2FE] bg-[#EEF2FF]/65 p-3.5 transition-colors hover:border-[#4F46E5]">
             <input
               type="checkbox"
               checked={acceptedAllTerms}
               onChange={(e) => setAcceptedAllTerms(e.target.checked)}
-              className="mt-0.5 h-5 w-5 shrink-0 rounded border-[#94A3B8] text-[#3B5BDB] focus:ring-[#3B5BDB]"
+              className="mt-0.5 h-5 w-5 shrink-0 rounded border-[#94A3B8] accent-[#4F46E5] focus:ring-[#4F46E5]"
             />
-            <span className="text-sm font-semibold text-[#162033]">
+            <span className="text-sm font-semibold text-[#171D2E]">
               รับทราบเงื่อนไข ยืนยันอายุ 18+ และยินยอมให้เก็บบันทึกเข้ารหัสบนเครื่องนี้
             </span>
           </label>
 
           {/* Optional Low-Stimulation Mode / Boundary Check-in */}
-          <div className="mt-5 border-t border-[#E8EDF7] pt-4">
+          <div className="mt-5 border-t border-[#EAEEF8] pt-4">
             <button
               type="button"
               onClick={() => setShowBoundaryOptions((v) => !v)}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#3B5BDB] hover:underline"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#4F46E5] hover:underline"
             >
               {showBoundaryOptions ? (
                 <ChevronUp className="h-4 w-4" />
@@ -454,7 +454,7 @@ export const OnboardingConsent: React.FC<OnboardingConsentProps> = ({
                 ].map((item) => (
                   <label
                     key={item.key}
-                    className="flex min-h-[44px] cursor-pointer items-start gap-2.5 rounded-xl border border-[#DCE4F2] p-3 text-xs text-[#334155] hover:bg-[#F8FAFD]"
+                    className="flex min-h-[44px] cursor-pointer items-start gap-2.5 rounded-xl border border-[#E4E8F2] p-3 text-xs text-[#334155] hover:bg-[#F8F9FE]"
                   >
                     <input
                       type="checkbox"
@@ -462,7 +462,7 @@ export const OnboardingConsent: React.FC<OnboardingConsentProps> = ({
                       onChange={(e) =>
                         setBoundaryFlags((prev) => ({ ...prev, [item.key]: e.target.checked }))
                       }
-                      className="mt-0.5 h-4 w-4 shrink-0 rounded border-[#94A3B8] text-[#3B5BDB]"
+                      className="mt-0.5 h-4 w-4 shrink-0 rounded border-[#94A3B8] accent-[#4F46E5]"
                     />
                     <span>{item.label}</span>
                   </label>
@@ -479,13 +479,13 @@ export const OnboardingConsent: React.FC<OnboardingConsentProps> = ({
         </section>
 
         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-xs text-[#52607A]">
+          <p className="text-xs text-[#4E5A78]">
             ไม่มีการสะสมแต้มหรือแจ้งเตือนเร่งเร้า
           </p>
           <button
             type="submit"
             disabled={!acceptedAllTerms}
-            className="min-h-[50px] rounded-2xl bg-[#3B5BDB] px-7 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#2F4AC2] disabled:cursor-not-allowed disabled:bg-[#B4C0DB]"
+            className="min-h-[50px] rounded-2xl bg-gradient-to-r from-[#4F46E5] to-[#7C3AED] px-7 py-3 text-sm font-semibold text-white shadow-sm transition-all hover:opacity-95 disabled:cursor-not-allowed disabled:bg-[#CBD5E1] disabled:from-[#CBD5E1] disabled:to-[#CBD5E1]"
           >
             {isGuestMode
               ? 'เริ่มบันทึก Thought Record (Guest Mode)'

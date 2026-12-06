@@ -48,29 +48,29 @@ const APP_FEATURES: {
   {
     title: 'เล่าได้ทั้งพิมพ์ พูด หรือถามนำ 3 ขั้น',
     description: 'ระบายได้ทันที ซ่อนชื่อและเบอร์โทรอัตโนมัติบนเครื่อง',
-    accentBg: 'bg-[#EEF4FF]',
-    accentText: 'text-[#2B4ACB]',
+    accentBg: 'bg-[#EEF2FF]',
+    accentText: 'text-[#4F46E5]',
     icon: <Mic className="h-5 w-5" />,
   },
   {
     title: 'ภาพตามธีม & แผนภาพ 5-Part CBT',
     description: 'แยกเหตุการณ์ ความคิด อคติ อารมณ์ กาย และพฤติกรรม โดยไม่แต่งเติม',
     accentBg: 'bg-[#FFF1F2]',
-    accentText: 'text-[#BE123C]',
+    accentText: 'text-[#E11D48]',
     icon: <Compass className="h-5 w-5" />,
   },
   {
     title: 'ลูกบอลพื้นที่ปลอดภัย & ฝึกพักใจ',
     description: 'สุ่มภาพพักใจ ฝึกหายใจ 4-2-6 และรับรู้ร่างกายเพื่อสุ่มเพิ่ม',
-    accentBg: 'bg-[#ECFDF5]',
-    accentText: 'text-[#0F766E]',
+    accentBg: 'bg-[#F0FDFA]',
+    accentText: 'text-[#0D9488]',
     icon: <Sparkles className="h-5 w-5" />,
   },
   {
     title: 'Thought Record Diary & ส่งออก',
-    description: 'สรุปรายวัน/สัปดาห์/เดือน ส่งออก .TXT, PDF หรือ Gmail',
+    description: 'สรุปรายวัน/สัปดาห์/เดือน ส่งออก .TXT หรือพิมพ์ PDF',
     accentBg: 'bg-[#FFFBEB]',
-    accentText: 'text-[#B45309]',
+    accentText: 'text-[#D97706]',
     icon: <BookOpen className="h-5 w-5" />,
   },
 ];
@@ -140,22 +140,22 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
     <div className="mx-auto max-w-4xl space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="font-play text-xl font-bold text-[#162033]">
+          <h2 className="font-play text-xl font-bold text-[#171D2E]">
             เกี่ยวกับ KitArRai (คิดอะไร)
           </h2>
-          <p className="text-sm text-[#4A5873]">
+          <p className="text-sm text-[#4E5A78]">
             ผู้พัฒนา วิธีใช้งาน และตั้งค่าความเป็นส่วนตัว
           </p>
         </div>
 
-        <div className="flex items-center gap-1 rounded-xl border border-[#DCE4F2] bg-white p-1 self-start">
+        <div className="flex items-center gap-1 rounded-xl border border-[#E4E8F2] bg-white p-1 self-start">
           <button
             type="button"
             onClick={() => setActiveDocTab('about')}
             className={`min-h-[38px] rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors ${
               activeDocTab === 'about'
-                ? 'bg-[#3B5BDB] text-white'
-                : 'text-[#4A5873] hover:text-[#162033]'
+                ? 'bg-[#4F46E5] text-white'
+                : 'text-[#4E5A78] hover:text-[#171D2E]'
             }`}
           >
             วิธีใช้ & ผู้พัฒนา
@@ -165,8 +165,8 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
             onClick={() => setActiveDocTab('privacy')}
             className={`min-h-[38px] rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors ${
               activeDocTab === 'privacy'
-                ? 'bg-[#3B5BDB] text-white'
-                : 'text-[#4A5873] hover:text-[#162033]'
+                ? 'bg-[#4F46E5] text-white'
+                : 'text-[#4E5A78] hover:text-[#171D2E]'
             }`}
           >
             {hideGoogleAccount ? 'ความเป็นส่วนตัว' : 'ความเป็นส่วนตัว & Gmail'}
@@ -177,13 +177,13 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
       {activeDocTab === 'about' ? (
         <div className="space-y-6">
           {/* Developer Credit & App Mission */}
-          <section className="rounded-3xl border border-[#DCE4F2] bg-white p-6 sm:p-7 shadow-sm">
+          <section className="rounded-3xl border border-[#E4E8F2] bg-white p-6 sm:p-7 shadow-sm">
             <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
               <div className="space-y-2">
-                <h3 className="font-play text-xl font-bold text-[#162033]">
+                <h3 className="font-play text-xl font-bold text-[#171D2E]">
                   ช่วยจัดระบบความคิดและเก็บเป็น Thought Record Diary
                 </h3>
-                <p className="text-sm text-[#4A5873]">
+                <p className="text-sm text-[#4E5A78]">
                   ระบายได้ทั้งเสียงและข้อความเพื่อนำไปคุยกับผู้เชี่ยวชาญได้ตรงจุดขึ้น
                 </p>
               </div>
@@ -192,17 +192,17 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
               </div>
             </div>
 
-            <div className="mt-5 rounded-2xl border border-[#C7D4F4] bg-[#F4F7FC] p-4 sm:p-5">
+            <div className="mt-5 rounded-2xl border border-[#C7D2FE] bg-[#F5F7FF] p-4 sm:p-5">
               <div className="flex items-start gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#3B5BDB] shadow-xs">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#4F46E5] shadow-xs">
                   <UserCheck className="h-5 w-5" />
                 </div>
                 <div>
-                  <div className="text-xs font-semibold text-[#2B4ACB]">ผู้พัฒนา (Developer)</div>
-                  <p className="font-play mt-0.5 text-base font-bold text-[#162033]">
+                  <div className="text-xs font-semibold text-[#4F46E5]">ผู้พัฒนา (Developer)</div>
+                  <p className="font-play mt-0.5 text-base font-bold text-[#171D2E]">
                     นพ.ธันวรุจน์ บูรณสุขสกุล / Thanvaruj Booranasuksakul,MD.,MSc.
                   </p>
-                  <p className="mt-1 text-xs text-[#4A5873]">
+                  <p className="mt-1 text-xs text-[#4E5A78]">
                     เครื่องมือช่วยสะท้อนความคิดด้วยตนเอง ไม่ใช่การวินิจฉัยหรือการรักษาทางการแพทย์
                   </p>
                 </div>
@@ -211,8 +211,8 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
           </section>
 
           {/* Key Motivating Functions */}
-          <section className="rounded-3xl border border-[#DCE4F2] bg-white p-6 sm:p-7 shadow-sm">
-            <h3 className="font-play text-lg font-bold text-[#162033]">
+          <section className="rounded-3xl border border-[#E4E8F2] bg-white p-6 sm:p-7 shadow-sm">
+            <h3 className="font-play text-lg font-bold text-[#171D2E]">
               ฟังก์ชันหลัก
             </h3>
 
@@ -220,7 +220,7 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
               {APP_FEATURES.map((feat) => (
                 <div
                   key={feat.title}
-                  className="rounded-2xl border border-[#E8EDF7] bg-[#F8FAFD]/70 p-4"
+                  className="rounded-2xl border border-[#EAEEF8] bg-[#F8F9FE] p-4"
                 >
                   <div className="flex items-start gap-3">
                     <div
@@ -229,8 +229,8 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
                       {feat.icon}
                     </div>
                     <div>
-                      <h4 className="font-play text-sm font-bold text-[#162033]">{feat.title}</h4>
-                      <p className="mt-1 text-xs leading-relaxed text-[#4A5873]">
+                      <h4 className="font-play text-sm font-bold text-[#171D2E]">{feat.title}</h4>
+                      <p className="mt-1 text-xs leading-relaxed text-[#4E5A78]">
                         {feat.description}
                       </p>
                     </div>
@@ -241,10 +241,10 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
           </section>
 
           {/* Step-by-Step Guide from Sign-up to Export */}
-          <section className="rounded-3xl border border-[#DCE4F2] bg-white p-6 sm:p-7 shadow-sm">
+          <section className="rounded-3xl border border-[#E4E8F2] bg-white p-6 sm:p-7 shadow-sm">
             <div className="flex items-center gap-2.5">
-              <FileDown className="h-5 w-5 text-[#3B5BDB]" />
-              <h3 className="font-play text-lg font-bold text-[#162033]">
+              <FileDown className="h-5 w-5 text-[#4F46E5]" />
+              <h3 className="font-play text-lg font-bold text-[#171D2E]">
                 วิธีใช้งาน 5 ขั้นตอน
               </h3>
             </div>
@@ -253,14 +253,14 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
               {USAGE_STEPS.map((item) => (
                 <li
                   key={item.step}
-                  className="flex items-start gap-3.5 rounded-2xl border border-[#E8EDF7] bg-[#F8FAFD] p-4"
+                  className="flex items-start gap-3.5 rounded-2xl border border-[#EAEEF8] bg-[#F8F9FE] p-4"
                 >
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#3B5BDB] text-xs font-bold text-white">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#4F46E5] to-[#7C3AED] text-xs font-bold text-white">
                     {item.step}
                   </span>
                   <div>
-                    <h4 className="text-sm font-bold text-[#162033]">{item.title}</h4>
-                    <p className="mt-1 text-xs leading-relaxed text-[#4A5873]">{item.detail}</p>
+                    <h4 className="text-sm font-bold text-[#171D2E]">{item.title}</h4>
+                    <p className="mt-1 text-xs leading-relaxed text-[#4E5A78]">{item.detail}</p>
                   </div>
                 </li>
               ))}
@@ -270,9 +270,9 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
       ) : (
         <>
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-            <div className="rounded-3xl border border-[#DCE4F2] bg-white p-6 shadow-sm">
-              <div className="flex items-center gap-2.5 text-[#162033]">
-                <Lock className="h-5 w-5 text-[#3B5BDB]" />
+            <div className="rounded-3xl border border-[#E4E8F2] bg-white p-6 shadow-sm">
+              <div className="flex items-center gap-2.5 text-[#171D2E]">
+                <Lock className="h-5 w-5 text-[#4F46E5]" />
                 <h3 className="font-play text-base font-bold">1. ข้อมูลที่เก็บไว้เฉพาะในเครื่องของคุณ</h3>
               </div>
               <ul className="mt-4 space-y-2 text-xs text-[#334155]">
@@ -329,12 +329,12 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
             </div>
           </div>
 
-          <div className="rounded-3xl border border-[#DCE4F2] bg-white p-6 shadow-sm">
-            <h3 className="font-play text-base font-bold text-[#162033]">ตั้งค่าความเป็นส่วนตัว</h3>
+          <div className="rounded-3xl border border-[#E4E8F2] bg-white p-6 shadow-sm">
+            <h3 className="font-play text-base font-bold text-[#171D2E]">ตั้งค่าความเป็นส่วนตัว</h3>
             <div className="mt-4 space-y-2.5 text-sm">
               {!isGuestMode && (
                 <>
-                  <label className="flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-[#E8EDF7] p-3.5">
+                  <label className="flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-[#EAEEF8] p-3.5">
                     <span className="text-[#334155]">ใช้ AI ช่วยเรียบเรียงหลังซ่อนตัวตนแล้ว</span>
                     <input
                       type="checkbox"
@@ -342,11 +342,11 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
                       onChange={(e) =>
                         onUpdateConsent({ ...consent, consentCloudAnonymizedCbt: e.target.checked })
                       }
-                      className="h-4 w-4 accent-[#3B5BDB]"
+                      className="h-4 w-4 accent-[#4F46E5]"
                     />
                   </label>
 
-                  <label className="flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-[#E8EDF7] p-3.5">
+                  <label className="flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-[#EAEEF8] p-3.5">
                     <span className="text-[#334155]">อนุญาตใช้ Gemini ของบัญชีและอุปกรณ์นี้</span>
                     <input
                       type="checkbox"
@@ -358,13 +358,13 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
                           void authorizeAndWarmupDeviceGemini();
                         }
                       }}
-                      className="h-4 w-4 accent-[#3B5BDB]"
+                      className="h-4 w-4 accent-[#4F46E5]"
                     />
                   </label>
                 </>
               )}
 
-              <label className="flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-[#E8EDF7] p-3.5">
+              <label className="flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-[#EAEEF8] p-3.5">
                 <span className="text-[#334155]">เก็บบันทึกเข้ารหัสบนเครื่องนี้</span>
                 <input
                   type="checkbox"
@@ -372,11 +372,11 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
                   onChange={(e) =>
                     onUpdateConsent({ ...consent, consentLocalEncryptedHistory: e.target.checked })
                   }
-                  className="h-4 w-4 accent-[#3B5BDB]"
+                  className="h-4 w-4 accent-[#4F46E5]"
                 />
               </label>
 
-              <label className="flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-[#E8EDF7] p-3.5">
+              <label className="flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-[#EAEEF8] p-3.5">
                 <span className="text-[#334155]">โหมดลดสิ่งกระตุ้น (ปิดภาพอัตโนมัติ)</span>
                 <input
                   type="checkbox"
@@ -384,7 +384,7 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
                   onChange={(e) =>
                     onUpdateConsent({ ...consent, lowStimulationMode: e.target.checked })
                   }
-                  className="h-4 w-4 accent-[#3B5BDB]"
+                  className="h-4 w-4 accent-[#4F46E5]"
                 />
               </label>
             </div>

@@ -25,6 +25,7 @@ import type { DeidResult, QuotaStatus, SafetyGateResult } from '../types/cbt';
 import { runSafetyGateWithTimeout } from '../lib/safetyGate';
 import { deidentifyThaiText, ENTITY_TYPE_LABELS_TH } from '../lib/deidentify';
 import { COGNITIVE_BIAS_PRESETS } from '../lib/cognitiveBiases';
+import { getTrialHeaders } from '../lib/trialClient';
 
 interface SpeechRecognitionEventLike {
   resultIndex: number;
@@ -99,6 +100,14 @@ interface VoiceTextInputProps {
   onToggleAiEnabled?: (enabled: boolean) => void;
 }
 
+const STORY_STARTER_CHIPS: string[] = [
+  'งานหนัก/กดดัน',
+  'เรื่องเรียน/สอบ',
+  'คนใกล้ตัว/น้อยใจ',
+  'คิดวนก่อนนอน',
+  'เหนื่อยล้าหมดแรง',
+];
+
 const SAMPLE_PROMPTS: { label: string; text: string }[] = [
   {
     label: 'กังวลเรื่องงานและคำพูดคน',
@@ -171,6 +180,13 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
   const [showDeidPreview, setShowDeidPreview] = useState(false);
   const [showSamples, setShowSamples] = useState(false);
   const [customWordInput, setCustomWordInput] = useState('');
+  const [selectedTopics, setSelectedTopics] = useState<string[]>([]);
+  const [isDraftingStory, setIsDraftingStory] = useState(false);
+  const [storyDraftError, setStoryDraftError] = useState<string | null>(null);
+
+  const aiTrialLimit = quota?.aiTrialLimit ?? quota?.cloudLlmDailyLimit ?? 2;
+  const aiTrialUsed = quota?.aiTrialUsed ?? quota?.cloudLlmUsedToday ?? 0;
+  const aiTrialsRemaining = Math.max(0, aiTrialLimit - aiTrialUsed);
 
   // 3-step guided story mode ("ไม่รู้ว่าจะเล่ายังไง")
   const [guidedStep, setGuidedStep] = useState<1 | 2 | 3>(1);
@@ -564,7 +580,8 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
 
           const resp = await fetch('/api/stt/transcribe', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            headers: getTrialHeaders(),
             body: JSON.stringify({ audioBase64: base64, mimeType }),
           });
           const data = await resp.json();
@@ -609,7 +626,7 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
   const handleGuidedSubmitNow = (useLocalOnly = false) => {
     if (isGuestMode) return;
     const combined = assembledGuidedText.trim();
-    if (combined.length < 5) return;
+    if (combined.length < 3) return;
     stopAllMic();
     onTextChange(combined);
     onInputMethodChange('text');
@@ -617,6 +634,59 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
       onUseLocalOnlyTemplate(combined);
     } else {
       onAutoReflectSubmit(combined);
+    }
+  };
+
+  const handleToggleTopicChip = (topic: string) => {
+    setSelectedTopics((prev) =>
+      prev.includes(topic) ? prev.filter((t) => t !== topic) : [...prev, topic].slice(-3)
+    );
+  };
+
+  const handleGenerateAiStoryDraft = async () => {
+    setStoryDraftError(null);
+    const seedKeywords = [selectedTopics.join(', '), text.trim()].filter(Boolean).join(' — ');
+    if (seedKeywords.length < 3) {
+      setStoryDraftError('กรุณาแตะหัวข้อหรือพิมพ์คีย์เวิร์ดอย่างน้อย 3 ตัวอักษร');
+      return;
+    }
+
+    const safety = await runSafetyGateWithTimeout(seedKeywords, 'input_raw');
+    onSafetyEvaluated(safety);
+    if (safety.triggerCircuitBreaker) return;
+
+    setIsDraftingStory(true);
+    try {
+      const anonymizedKeywords = deidentifyThaiText(seedKeywords, {
+        enableSecondPass: true,
+        customMaskedWords: effectiveCustomMaskedWords,
+      }).anonymizedText;
+
+      const resp = await fetch('/api/story/generate', {
+        method: 'POST',
+        credentials: 'include',
+        headers: getTrialHeaders(),
+        body: JSON.stringify({
+          keywords: anonymizedKeywords,
+          topics: selectedTopics,
+        }),
+      });
+      const data = await resp.json();
+      if (data.quota) {
+        onQuotaUpdated(data.quota);
+      }
+      if (!resp.ok) {
+        setStoryDraftError(data.error || 'ไม่สามารถร่างเรื่องเล่าได้ในขณะนี้');
+        return;
+      }
+      if (typeof data.story === 'string' && data.story.trim()) {
+        onTextChange(data.story.trim());
+        onInputMethodChange('text');
+      }
+    } catch {
+      setStoryDraftError('เชื่อมต่อไม่สำเร็จ คุณสามารถพิมพ์เล่าต่อแล้วกด “ทำบนเครื่องเอง” ได้ทันที');
+    } finally {
+      setIsDraftingStory(false);
     }
   };
 
@@ -1050,30 +1120,30 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
                 </div>
               </div>
 
-              {/* Free AI Mode Toggle & Manual Diary Shortcut */}
+              {/* Free AI Mode Trial Status & Manual Diary Shortcut */}
               <div className="flex flex-col gap-2.5 rounded-2xl border border-[#E4E8F2] bg-white/95 p-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-[#171D2E]">
                     <Sparkles
                       className={`h-3.5 w-3.5 shrink-0 ${
-                        canUseCloud ? 'text-[#4F46E5]' : 'text-[#64748B]'
+                        aiTrialsRemaining > 0 && canUseCloud ? 'text-[#4F46E5]' : 'text-[#64748B]'
                       }`}
                     />
-                    <span>
-                      {canUseCloud
-                        ? 'เชื่อม AI ฟรีพร้อมใช้งาน (เรียบเรียง & สร้างภาพ)'
-                        : 'โหมดทำบนเครื่อง · กดเปิดใช้ระบบ AI ฟรีได้ทันที'}
+                    <span className="tabular-nums">
+                      {aiTrialsRemaining > 0
+                        ? `AI ช่วยเล่า & เรียบเรียง (ทดลองฟรีเหลือ ${aiTrialsRemaining}/${aiTrialLimit} ครั้ง)`
+                        : `ใช้สิทธิ์ทดลอง AI ครบ ${aiTrialLimit}/${aiTrialLimit} ครั้งแล้ว`}
                     </span>
                   </div>
                   <p className="mt-0.5 text-[11px] text-[#4E5A78]">
-                    {canUseCloud
-                      ? 'ใช้งานฟรีไม่ต้องใส่คีย์ · หรือเลือก “กรอก Diary เอง” ได้ทุกเมื่อ'
-                      : 'ไม่ใช้ AI สามารถกด “กรอก Diary เอง” หรือ “บันทึกด้วยการพิมพ์” เพื่อเก็บลง Diary'}
+                    {aiTrialsRemaining > 0
+                      ? 'รุ่นประหยัด Token · หรือใช้ “กรอก Diary เอง / ทำบนเครื่อง” ได้ฟรีไม่จำกัด'
+                      : 'ยังใช้ “กรอก Diary เอง” และ “ทำบนเครื่องเอง” บันทึกได้ฟรีไม่จำกัด'}
                   </p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  {onToggleAiEnabled && (
+                  {onToggleAiEnabled && aiTrialsRemaining > 0 && (
                     <button
                       type="button"
                       aria-pressed={canUseCloud}
@@ -1472,22 +1542,34 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
                 <>
                   <button
                     type="button"
-                    disabled={assembledGuidedText.trim().length < 5 || isAnalyzing}
+                    disabled={assembledGuidedText.trim().length < 3 || isAnalyzing}
                     onClick={() => handleGuidedSubmitNow(true)}
-                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#E4E8F2] bg-white px-4 py-2 text-xs font-medium text-[#334155] hover:bg-[#F6F7FB] disabled:opacity-50 sm:w-auto"
+                    className={`inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-50 sm:w-auto ${
+                      aiTrialsRemaining === 0
+                        ? 'bg-[#0D9488] text-white shadow-sm hover:bg-[#0F766E]'
+                        : 'border border-[#E4E8F2] bg-white text-[#334155] hover:bg-[#F6F7FB]'
+                    }`}
                   >
-                    <Cpu className="h-4 w-4 text-[#0D9488]" />
-                    ทำบนเครื่องเอง
+                    <Cpu className={`h-4 w-4 ${aiTrialsRemaining === 0 ? 'text-white' : 'text-[#0D9488]'}`} />
+                    ทำบนเครื่องเอง (ไม่จำกัด)
                   </button>
                   <button
                     type="button"
-                    disabled={assembledGuidedText.trim().length < 5 || isAnalyzing}
+                    disabled={
+                      assembledGuidedText.trim().length < 3 ||
+                      isAnalyzing ||
+                      aiTrialsRemaining === 0
+                    }
                     onClick={() => handleGuidedSubmitNow(false)}
-                    className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#4F46E5] to-[#7C3AED] px-6 py-3 text-sm font-bold text-white shadow-md transition-all hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+                    className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#4F46E5] to-[#7C3AED] px-6 py-3 text-sm font-bold text-white shadow-md transition-all hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto tabular-nums"
                   >
                     <Sparkles className="h-4 w-4" />
                     <span>
-                      {isAnalyzing ? 'กำลังเรียบเรียง...' : 'เรียบเรียงความคิด →'}
+                      {isAnalyzing
+                        ? 'กำลังเรียบเรียง...'
+                        : aiTrialsRemaining > 0
+                          ? `ให้ AI เล่า & เรียบเรียง (${aiTrialsRemaining}/${aiTrialLimit}) →`
+                          : `ครบสิทธิ์ทดลอง AI (0/${aiTrialLimit})`}
                     </span>
                   </button>
                 </>
@@ -1665,6 +1747,58 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
             </p>
           )}
 
+          {/* Compact Story Starter Chips + Lightweight AI Story Drafter */}
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {STORY_STARTER_CHIPS.map((topic) => {
+                  const active = selectedTopics.includes(topic);
+                  return (
+                    <button
+                      key={topic}
+                      type="button"
+                      onClick={() => handleToggleTopicChip(topic)}
+                      className={`min-h-[34px] rounded-xl px-2.5 py-1 text-xs font-medium transition-colors ${
+                        active
+                          ? 'bg-[#4F46E5] text-white'
+                          : 'border border-[#E4E8F2] bg-[#F8F9FE] text-[#4E5A78] hover:border-[#C7D2FE] hover:text-[#171D2E]'
+                      }`}
+                    >
+                      {active ? `✓ ${topic}` : `+ ${topic}`}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                disabled={
+                  aiTrialsRemaining === 0 ||
+                  isDraftingStory ||
+                  isAnalyzing ||
+                  (text.trim().length < 3 && selectedTopics.length === 0)
+                }
+                onClick={handleGenerateAiStoryDraft}
+                className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-xl border border-[#C7D2FE] bg-[#EEF2FF] px-3 py-1 text-xs font-semibold text-[#4F46E5] transition-colors hover:bg-[#E0E7FF] disabled:cursor-not-allowed disabled:opacity-45 tabular-nums"
+              >
+                <Sparkles className={`h-3.5 w-3.5 ${isDraftingStory ? 'animate-spin' : ''}`} />
+                <span>
+                  {isDraftingStory
+                    ? 'กำลังร่างเรื่อง...'
+                    : aiTrialsRemaining > 0
+                      ? `AI ร่างเรื่องเล่า (${aiTrialsRemaining}/${aiTrialLimit})`
+                      : `ครบสิทธิ์ AI (0/${aiTrialLimit})`}
+                </span>
+              </button>
+            </div>
+
+            {storyDraftError && (
+              <p className="text-xs font-medium text-[#E11D48]" role="alert">
+                {storyDraftError}
+              </p>
+            )}
+          </div>
+
           <textarea
             id="reflection-input"
             aria-label="ข้อความเล่าเรื่อง"
@@ -1681,7 +1815,7 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
             placeholder={
               selectedMode === 'voice'
                 ? 'ข้อความที่พูดจะขึ้นตรงนี้ (แก้เพิ่มได้)...'
-                : 'เล่าเหตุการณ์ ความคิด หรือความรู้สึก...'
+                : 'พิมพ์คีย์เวิร์ดสั้นๆ หรือเล่าเรื่องราวได้เลย...'
             }
             className={`w-full rounded-2xl border bg-[#F8F9FE] p-4 text-base leading-relaxed text-[#171D2E] placeholder:text-[#64748B] focus:bg-white focus:outline-none ${
               selectedMode === 'voice'
@@ -1767,31 +1901,49 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
           <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:items-center sm:justify-end">
             <button
               type="button"
-              disabled={text.trim().length < 5 || isAnalyzing}
+              disabled={text.trim().length < 3 || isAnalyzing || isDraftingStory}
               onClick={() => {
                 stopAllMic();
                 onUseLocalOnlyTemplate();
               }}
-              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#E4E8F2] bg-white px-4 py-2 text-xs font-medium text-[#334155] hover:bg-[#F6F7FB] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+              className={`inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto ${
+                aiTrialsRemaining === 0
+                  ? 'bg-[#0D9488] text-white shadow-sm hover:bg-[#0F766E]'
+                  : 'border border-[#E4E8F2] bg-white text-[#334155] hover:bg-[#F6F7FB]'
+              }`}
             >
-              <Cpu className="h-4 w-4 text-[#0D9488]" />
-              ทำบนเครื่องเอง
+              <Cpu className={`h-4 w-4 ${aiTrialsRemaining === 0 ? 'text-white' : 'text-[#0D9488]'}`} />
+              ทำบนเครื่องเอง (ฟรีไม่จำกัด)
             </button>
 
             <button
               type="button"
-              disabled={text.trim().length < 5 || isAnalyzing}
+              disabled={
+                (text.trim().length < 3 && selectedTopics.length === 0) ||
+                isAnalyzing ||
+                isDraftingStory ||
+                aiTrialsRemaining === 0
+              }
               onClick={() => {
                 stopAllMic();
-                onAutoReflectSubmit();
+                const effectiveInput =
+                  text.trim().length >= 3
+                    ? text
+                    : selectedTopics.join(', ');
+                if (text.trim().length < 3 && selectedTopics.length > 0) {
+                  onTextChange(effectiveInput);
+                }
+                onAutoReflectSubmit(effectiveInput);
               }}
-              className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#4F46E5] to-[#7C3AED] px-6 py-3 text-sm font-bold text-white shadow-md transition-all hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+              className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#4F46E5] to-[#7C3AED] px-6 py-3 text-sm font-bold text-white shadow-md transition-all hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto tabular-nums"
             >
               <Sparkles className="h-4 w-4" />
               <span>
                 {isAnalyzing
-                  ? 'กำลังเรียบเรียงด้วย AI...'
-                  : 'เรียบเรียงด้วย AI ฟรี →'}
+                  ? 'กำลังเล่า & เรียบเรียง...'
+                  : aiTrialsRemaining > 0
+                    ? `ให้ AI เล่า & เรียบเรียง (${aiTrialsRemaining}/${aiTrialLimit}) →`
+                    : `ครบสิทธิ์ทดลอง AI (0/${aiTrialLimit})`}
               </span>
             </button>
           </div>

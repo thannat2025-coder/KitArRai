@@ -39,6 +39,7 @@ import {
   reflectWithDeviceGemini,
 } from './lib/deviceGemini';
 import { evaluateLlmOutputSafety, runSafetyGateWithTimeout } from './lib/safetyGate';
+import { getTrialHeaders } from './lib/trialClient';
 import { OnboardingConsent } from './components/OnboardingConsent';
 import { VoiceTextInput, type DirectThoughtRecordDraft } from './components/VoiceTextInput';
 import { CbtCycleSvg } from './components/CbtCycleSvg';
@@ -98,7 +99,10 @@ export default function App() {
 
   useEffect(() => {
     loadEncryptedHistory().then(setHistory);
-    fetch('/api/config/status')
+    fetch('/api/config/status', {
+      credentials: 'include',
+      headers: getTrialHeaders(),
+    })
       .then((r) => r.json())
       .then((data: QuotaStatus) => setQuota(data))
       .catch(() => {
@@ -286,16 +290,21 @@ export default function App() {
         });
       }
 
-      // 3. Server-side Free Gemini API call
+      // 3. Server-side Free Gemini API call (token-saving 1-shot story + 5-Part CBT)
       const resp = await fetch('/api/cbt/reflect', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        headers: getTrialHeaders(),
         body: JSON.stringify({
           anonymizedText: effectiveDeid.anonymizedText,
           mode,
         }),
       });
       const data = await resp.json();
+
+      if (data.quota) {
+        setQuota((prev) => (prev ? { ...prev, ...data.quota } : data.quota));
+      }
 
       if (!resp.ok) {
         if (data.circuitBreaker) {
@@ -323,10 +332,6 @@ export default function App() {
       }
 
       const reflection = data.reflection as CbtReflectionResult;
-      if (data.quota) {
-        setQuota((prev) => (prev ? { ...prev, ...data.quota } : prev));
-      }
-
       applyReflectionResult(reflection);
     } catch {
       setApiError(
@@ -382,7 +387,8 @@ export default function App() {
 
       const resp = await fetch('/api/visual/compose', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        headers: getTrialHeaders(),
         body: JSON.stringify({
           anonymizedText: safeSourceText,
           broadEmotionalNeed: editedCbtResult.broad_emotional_need,
@@ -391,13 +397,13 @@ export default function App() {
       });
       const data = await resp.json();
 
+      if (data.quota) {
+        setQuota((prev) => (prev ? { ...prev, ...data.quota } : data.quota));
+      }
+
       if (!resp.ok) {
         setVisualError(data.error || 'ไม่สามารถสร้างภาพด้วย Gemini ฟรีได้ในขณะนี้');
         return;
-      }
-
-      if (data.quota) {
-        setQuota((prev) => (prev ? { ...prev, ...data.quota } : prev));
       }
 
       setEditedCbtResult((prev) =>
@@ -814,6 +820,14 @@ export default function App() {
                       isRegeneratingVisual={isRegeneratingVisual}
                       visualError={visualError}
                       onRegenerateVisual={handleRegenerateVisual}
+                      aiTrialsRemaining={
+                        quota
+                          ? Math.max(
+                              0,
+                              (quota.aiTrialLimit ?? 2) - (quota.aiTrialUsed ?? 0)
+                            )
+                          : 2
+                      }
                       belowDiagramExtra={
                         <SafePlaceSection
                           controller={safePlaceController}

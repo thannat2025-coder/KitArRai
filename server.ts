@@ -1,6 +1,7 @@
 import express from 'express';
 import http from 'http';
 import path from 'path';
+import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
@@ -16,38 +17,181 @@ const KILL_SWITCH = process.env.FEATURE_KILL_SWITCH === 'true';
 const REGION_NOTICE =
   process.env.PDPA_PROCESSING_REGION || 'asia-southeast1 (Zero Data Retention Policy)';
 
-const DAILY_LLM_LIMIT = 50;
-const DAILY_STT_LIMIT = 15;
-const DAILY_VISUAL_LIMIT = 60;
+const USER_AI_TRIAL_LIMIT = 2;
+const DAILY_STT_LIMIT = 5;
+const IP_DAILY_AI_CEILING = 8;
 
-interface DailyQuotaBucket {
-  dateKey: string;
-  llmCount: number;
-  sttCount: number;
-  visualCount: number;
+const COOKIE_NAME = 'kitarrai_trial';
+const SIGNING_SECRET = process.env.SESSION_SECRET
+  ? Buffer.from(process.env.SESSION_SECRET, 'utf8')
+  : crypto.randomBytes(32);
+
+interface UserTrialBucket {
+  aiTrialUsed: number;
+  updatedAt: number;
 }
 
-const quotaStore = new Map<string, DailyQuotaBucket>();
+interface DailyIpBucket {
+  dateKey: string;
+  aiCallsToday: number;
+  sttCount: number;
+}
+
+const trialUserStore = new Map<string, UserTrialBucket>();
+const ipDailyStore = new Map<string, DailyIpBucket>();
 
 function getDateKey(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-function getClientKey(req: express.Request): string {
+function getClientIp(req: express.Request): string {
   const forwarded = req.headers['x-forwarded-for'];
-  const ip = typeof forwarded === 'string' ? forwarded.split(',')[0].trim() : req.ip || 'local';
-  return ip;
+  return typeof forwarded === 'string' ? forwarded.split(',')[0].trim() : req.ip || 'local';
 }
 
-function getBucket(clientKey: string): DailyQuotaBucket {
+function parseCookies(header: string | undefined): Record<string, string> {
+  if (!header) return {};
+  const result: Record<string, string> = {};
+  for (const part of header.split(';')) {
+    const eqIdx = part.indexOf('=');
+    if (eqIdx <= 0) continue;
+    const k = part.slice(0, eqIdx).trim();
+    const v = part.slice(eqIdx + 1).trim();
+    try {
+      result[k] = decodeURIComponent(v);
+    } catch {
+      result[k] = v;
+    }
+  }
+  return result;
+}
+
+function signTrialUid(uid: string): string {
+  const sig = crypto.createHmac('sha256', SIGNING_SECRET).update(uid).digest('base64url');
+  return `${uid}.${sig}`;
+}
+
+function verifyTrialToken(token: string | undefined): string | null {
+  if (!token) return null;
+  const dot = token.indexOf('.');
+  if (dot <= 0) return null;
+  const uid = token.slice(0, dot);
+  const sig = token.slice(dot + 1);
+  if (!/^[a-zA-Z0-9-]{8,64}$/.test(uid) || !sig) return null;
+  const expected = crypto.createHmac('sha256', SIGNING_SECRET).update(uid).digest('base64url');
+  const sigBuf = Buffer.from(sig, 'utf8');
+  const expBuf = Buffer.from(expected, 'utf8');
+  if (sigBuf.length !== expBuf.length) return null;
+  return crypto.timingSafeEqual(sigBuf, expBuf) ? uid : null;
+}
+
+function resolveUserKeys(req: express.Request, res?: express.Response): {
+  keys: string[];
+  ip: string;
+} {
+  const ip = getClientIp(req);
+  const cookies = parseCookies(req.headers.cookie);
+  let cookieUid = verifyTrialToken(cookies[COOKIE_NAME]);
+
+  if (!cookieUid && res) {
+    cookieUid = crypto.randomUUID();
+    const signed = signTrialUid(cookieUid);
+    res.setHeader(
+      'Set-Cookie',
+      `${COOKIE_NAME}=${encodeURIComponent(signed)}; Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=2592000`
+    );
+  }
+
+  const headerIdRaw = req.headers['x-trial-client-id'];
+  const headerId =
+    typeof headerIdRaw === 'string' && /^[a-zA-Z0-9-]{8,64}$/.test(headerIdRaw.trim())
+      ? headerIdRaw.trim()
+      : null;
+
+  const keys: string[] = [];
+  if (cookieUid) keys.push(`cookie:${cookieUid}`);
+  if (headerId) keys.push(`client:${headerId}`);
+  if (keys.length === 0) keys.push(`ip:${ip}`);
+  return { keys, ip };
+}
+
+function getIpBucket(ip: string): DailyIpBucket {
   const today = getDateKey();
-  const existing = quotaStore.get(clientKey);
+  const existing = ipDailyStore.get(ip);
   if (!existing || existing.dateKey !== today) {
-    const fresh: DailyQuotaBucket = { dateKey: today, llmCount: 0, sttCount: 0, visualCount: 0 };
-    quotaStore.set(clientKey, fresh);
+    const fresh: DailyIpBucket = { dateKey: today, aiCallsToday: 0, sttCount: 0 };
+    ipDailyStore.set(ip, fresh);
     return fresh;
   }
   return existing;
+}
+
+function getTrialUsage(req: express.Request, res?: express.Response): {
+  aiTrialUsed: number;
+  aiTrialLimit: number;
+  ipBucket: DailyIpBucket;
+  keys: string[];
+} {
+  const { keys, ip } = resolveUserKeys(req, res);
+  const ipBucket = getIpBucket(ip);
+  let maxUsed = 0;
+  for (const k of keys) {
+    const b = trialUserStore.get(k);
+    if (b && b.aiTrialUsed > maxUsed) {
+      maxUsed = b.aiTrialUsed;
+    }
+  }
+  return {
+    aiTrialUsed: maxUsed,
+    aiTrialLimit: USER_AI_TRIAL_LIMIT,
+    ipBucket,
+    keys,
+  };
+}
+
+function consumeTrialUsage(keys: string[], ipBucket: DailyIpBucket): number {
+  let nextUsed = 1;
+  for (const k of keys) {
+    const prev = trialUserStore.get(k)?.aiTrialUsed ?? 0;
+    if (prev + 1 > nextUsed) nextUsed = prev + 1;
+  }
+  const now = Date.now();
+  for (const k of keys) {
+    trialUserStore.set(k, { aiTrialUsed: nextUsed, updatedAt: now });
+  }
+  ipBucket.aiCallsToday += 1;
+  return nextUsed;
+}
+
+function buildQuotaPayload(aiTrialUsed: number, ipBucket: DailyIpBucket) {
+  return {
+    aiTrialUsed,
+    aiTrialLimit: USER_AI_TRIAL_LIMIT,
+    cloudLlmUsedToday: aiTrialUsed,
+    cloudLlmDailyLimit: USER_AI_TRIAL_LIMIT,
+    cloudSttUsedToday: ipBucket.sttCount,
+    cloudSttDailyLimit: DAILY_STT_LIMIT,
+    optInVisualUsedThisWeek: aiTrialUsed,
+    optInVisualWeeklyLimit: USER_AI_TRIAL_LIMIT,
+    killSwitchActive: KILL_SWITCH,
+    regionNotice: REGION_NOTICE,
+  };
+}
+
+function isSameOriginPost(req: express.Request): boolean {
+  const origin = req.headers.origin;
+  if (!origin) return true; // Non-browser / direct API call without Origin header
+  const hostHeader = (req.headers['x-forwarded-host'] || req.headers.host || '')
+    .toString()
+    .split(',')[0]
+    .trim();
+  if (!hostHeader) return true;
+  try {
+    const originHost = new URL(origin).host;
+    return originHost === hostHeader;
+  } catch {
+    return false;
+  }
 }
 
 function getAiClient(): GoogleGenAI {
@@ -135,74 +279,36 @@ function hasServerHighRiskSignal(text: string): boolean {
   );
 }
 
-const CBT_SYSTEM_INSTRUCTION_STANDARD = `คุณคือ "กระจกสะท้อนใจ" ของแอป KitArRai (คิดอะไร) ที่ช่วยประชาชนทั่วไปอายุ 18 ปีขึ้นไปเรียบเรียงความคิด อารมณ์ อาการทางกาย และพฤติกรรมจากข้อความที่ผ่านการปิดบังตัวตนอัตโนมัติแล้ว (เช่น [PERSON_1], [ORG_1])
-
-กฎเหล็กทางคลินิกและความปลอดภัย (ห้ามละเมิดเด็ดขาด):
-1. ห้ามวินิจฉัยโรค ห้ามระบุชื่อโรคทางจิตเวช ห้ามแนะนำหรือกล่าวถึงการใช้ยา และห้ามสัญญาผลการรักษา
-2. ห้ามตัดสินว่าความคิดของผู้ใช้ "ผิด" หรือ "บิดเบี้ยว" และห้ามใช้ศัพท์เทคนิคจิตเวชที่แข็งกระด้างในข้อความหลัก
-3. ใช้ภาษาไทยที่อบอุ่น สุภาพ เป็นมิตร และใช้ท่าทีเชิงสมมติฐาน/ร่วมสำรวจ
-4. คงรหัสแทนชื่อที่ปิดบังตัวตนไว้ตามเดิม (เช่น [PERSON_1]) ห้ามเดาชื่อจริงกลับมา
-5. **กฎสำคัญที่สุด — ห้ามแต่งเนื้อหา 5 Parts CBT เพิ่มเองเด็ดขาด (Strict Zero Fabrication):**
-   - สกัดเฉพาะข้อมูลที่ผู้ใช้ระบุไว้จริงในข้อความเท่านั้น ห้ามเดา ห้ามแต่งเติมสิ่งที่ผู้ใช้ไม่ได้เล่า
-   - situation: เฉพาะเหตุการณ์ที่ผู้ใช้เล่า หากไม่ได้เล่าสถานการณ์ให้คืน "" (สตริงว่าง)
-   - automatic_thoughts: เฉพาะความคิดหรือเสียงในใจที่ผู้ใช้เล่า หากไม่ได้เล่าให้คืน "" (สตริงว่าง)
-   - thought_belief_percent: ระดับความเชื่อในความคิดนี้ (0–100) **เฉพาะกรณีที่ผู้ใช้ระบุตัวเลขเปอร์เซ็นต์มาในข้อความเท่านั้น** หากไม่ได้ระบุตัวเลขให้คืน -1 ห้ามเดาตัวเลขเอง!
-   - emotions: สกัดเฉพาะอารมณ์ที่ผู้ใช้กล่าวถึงจริงเท่านั้น หากผู้ใช้ไม่ได้ระบุอารมณ์เลยให้คืน [] (อาเรย์ว่าง) และในแต่ละอารมณ์ intensity_10 ให้ใส่ตัวเลข 0–10 **เฉพาะเมื่อผู้ใช้ระบุคะแนนเต็ม 10 มาจริง** หากไม่ได้ระบุคะแนนให้คืน -1 ห้ามเดาคะแนนเอง!
-   - physical_sensations: เฉพาะอาการทางกายที่ผู้ใช้กล่าวถึงจริง หากไม่ได้กล่าวถึงเลยให้คืน "" (สตริงว่าง)
-   - behaviors_or_urges: เฉพาะพฤติกรรมหรือวิธีจัดการความคิดและอารมณ์ที่ผู้ใช้กล่าวถึงจริง หากไม่ได้กล่าวถึงเลยให้คืน "" (สตริงว่าง)
-6. ในช่อง story_theme ให้เลือกธีมภาพบรรยากาศและออกแบบ visual_blueprint ตามบริบทเรื่องราวที่เล่ามา (ไม่มีบุคคล ไม่มีภาพรุนแรง ไม่มีของมีคม/อันตราย ใช้โทนสีสงบสบายตา) โดยระบุ time_of_day, โค้ดสี HEX ที่กลมกลืน (sky_top_hex, sky_bottom_hex, glow_hex, horizon_hex), atmosphere_effect, setting_elements 3-5 อย่าง และ focal_summary_th
-7. ในช่อง broad_emotional_need ให้เลือกเพียงหนึ่งใน 4 ค่าเท่านั้น: "grounding" | "warmth_rest" | "release_calm" | "hope_space"
-8. ใน gentle_next_step ให้เสนอมุมมองหรือก้าวเล็กๆ ที่อ่อนโยน 1–2 ประโยค (Anti-Toxic Positivity)
-9. ในช่อง cognitive_biases ให้สกัดอคติทางความคิดที่สังเกตได้จริงจากคำพูดในข้อความ (0–3 ข้อ หากไม่ปรากฏชัดเจนให้คืน []) โดยไม่ตัดสินว่าผิด`;
+const CBT_SYSTEM_INSTRUCTION_STANDARD = `คุณคือ "กระจกสะท้อนใจ" แอป KitArRai ช่วยเรียบเรียงเรื่องเล่าเป็นบันทึก 5-Part CBT ภาษาไทยที่อบอุ่น (18+)
+กฎ:
+1. ห้ามวินิจฉัยโรค ห้ามพูดถึงยา ห้ามตัดสินว่าความคิดผิด
+2. คงรหัสแทนชื่อเดิม (เช่น [PERSON_1]) ห้ามเดาชื่อจริง
+3. ห้ามแต่งข้อมูล 5-Part CBT เพิ่ม: ไม่มีเหตุการณ์/ความคิด/กาย/พฤติกรรมคืน "", ไม่มี % หรือคะแนน/10 คืน -1, ไม่มีอารมณ์/อคติคืน []
+4. generated_story: เรียบเรียงเรื่องเล่าสั้น 2-3 ประโยคให้อ่านลื่นไหลสำหรับบันทึก Diary อิงเฉพาะข้อมูลที่ผู้ใช้ให้
+5. empathic_reflection 1-2 ประโยค, gentle_next_step 1 ประโยค, cognitive_biases สูงสุด 2 ข้อ`;
 
 const CBT_SYSTEM_INSTRUCTION_LIMITED = `${CBT_SYSTEM_INSTRUCTION_STANDARD}
-
-โหมดความปลอดภัยระดับจำกัด (Limited / Low-Stimulation Mode):
-- ผู้ใช้อยู่ในภาวะเปราะบางหรือมีความหนักใจสูง ห้ามตั้งคำถามเจาะลึกถึงบาดแผลทางใจหรือเหตุการณ์สะเทือนใจ
-- เน้นการรับฟังอย่างสงบ สั้น กระชับ ยอมรับความรู้สึกปัจจุบัน และชวนดูแลความปลอดภัยเฉพาะหน้าหรือพักผ่อนเบาๆ เท่านั้น
-- ในโหมดนี้ให้คืน cognitive_biases เป็นอาเรย์ว่าง [] หรืออย่างมาก 1 ข้อที่อ่อนโยนมากที่สุด
-- ช่อง gentle_next_step ให้เน้นการอยู่ใกล้คนที่ไว้ใจ การพักกาย หรือติดต่อผู้เชี่ยวชาญ/สายด่วน 1323 อย่างอ่อนโยน`;
+โหมดสงบ (เปราะบาง): ห้ามเจาะลึกบาดแผล เน้นรับฟังสั้นๆ อ่อนโยน cognitive_biases 0-1 ข้อ gentle_next_step ชวนพักหรือติดต่อ 1323`;
 
 const VISUAL_BLUEPRINT_SCHEMA = {
   type: Type.OBJECT,
-  description: 'โครงสร้างองค์ประกอบภาพบรรยากาศที่ปลอดภัยและสอดคล้องกับเรื่องราว ไม่มีบุคคล',
   properties: {
-    time_of_day: {
-      type: Type.STRING,
-      description: 'เลือกหนึ่งค่า: morning | afternoon | twilight | night | overcast',
-    },
-    sky_top_hex: {
-      type: Type.STRING,
-      description: 'โค้ดสี HEX ด้านบนของท้องฟ้า/ฉากหลัง โทนนุ่มนวล เช่น #1E293B หรือ #BFDBFE',
-    },
-    sky_bottom_hex: {
-      type: Type.STRING,
-      description: 'โค้ดสี HEX ด้านล่างของท้องฟ้า/ฉากหลัง โทนนุ่มนวล เช่น #FDE68A หรือ #E0E7FF',
-    },
-    glow_hex: {
-      type: Type.STRING,
-      description: 'โค้ดสี HEX ของแสงเรือง/แสงโคมไฟ/แสงอาทิตย์ เช่น #FDBA74 หรือ #FDE047',
-    },
-    horizon_hex: {
-      type: Type.STRING,
-      description: 'โค้ดสี HEX ของพื้น/เนินเขา/ขอบโต๊ะ เช่น #334155 หรือ #475569',
-    },
+    time_of_day: { type: Type.STRING, description: 'morning|afternoon|twilight|night|overcast' },
+    sky_top_hex: { type: Type.STRING },
+    sky_bottom_hex: { type: Type.STRING },
+    glow_hex: { type: Type.STRING },
+    horizon_hex: { type: Type.STRING },
     atmosphere_effect: {
       type: Type.STRING,
-      description: 'เลือกหนึ่งค่า: sunbeams | rain | stars | fireflies | mist | leaves | bokeh | calm',
+      description: 'sunbeams|rain|stars|fireflies|mist|leaves|bokeh|calm',
     },
     setting_elements: {
       type: Type.ARRAY,
+      items: { type: Type.STRING },
       description:
-        'เลือก 3-5 องค์ประกอบจาก: window_frame, desk_lamp, warm_mug, books_stack, potted_plant, rain_clouds, distant_hills, lanterns, curtains, calm_water, crescent_moon, notebook, vinyl_player, tea_steam',
-      items: {
-        type: Type.STRING,
-      },
+        '3-4 items: window_frame,desk_lamp,warm_mug,books_stack,potted_plant,rain_clouds,distant_hills,lanterns,curtains,calm_water,crescent_moon,notebook,vinyl_player,tea_steam',
     },
-    focal_summary_th: {
-      type: Type.STRING,
-      description: 'คำอธิบายภาพสั้นๆ 1 ประโยคที่สะท้อนฉากปลอดภัยตามเรื่องที่เล่า',
-    },
+    focal_summary_th: { type: Type.STRING },
   },
   required: [
     'time_of_day',
@@ -218,105 +324,68 @@ const VISUAL_BLUEPRINT_SCHEMA = {
 
 const STORY_THEME_SCHEMA = {
   type: Type.OBJECT,
-  description: 'ธีมภาพประกอบและองค์ประกอบภาพตามบริบทของเรื่องราวที่ผู้ใช้เล่า',
   properties: {
     scene_key: {
       type: Type.STRING,
       description:
-        'เลือกหนึ่งค่า: work_desk | study_books | rainy_window | social_cafe | night_overthink | home_quiet | city_commute | dawn_horizon',
+        'work_desk|study_books|rainy_window|social_cafe|night_overthink|home_quiet|city_commute|dawn_horizon',
     },
-    title_th: {
-      type: Type.STRING,
-      description: 'ชื่อธีมภาพสั้นๆ ภาษาไทยที่สะท้อนเรื่องที่เล่า เช่น โต๊ะทำงานใต้แสงโคมไฟยามเย็น',
-    },
-    mood_caption_th: {
-      type: Type.STRING,
-      description: 'คำบรรยายบรรยากาศของภาพ 1 ประโยคที่เข้าใจอารมณ์ของเรื่องราว',
-    },
-    accent_color: {
-      type: Type.STRING,
-      description: 'โค้ดสี HEX โทนสงบ เช่น #3B5BDB หรือ #0F766E',
-    },
+    title_th: { type: Type.STRING },
+    mood_caption_th: { type: Type.STRING },
+    accent_color: { type: Type.STRING },
     visual_blueprint: VISUAL_BLUEPRINT_SCHEMA,
   },
   required: ['scene_key', 'title_th', 'mood_caption_th', 'accent_color', 'visual_blueprint'],
 };
 
+// Ultra-compact CBT response schema: omits heavy visual_blueprint JSON (server maps scene_key locally)
 const CBT_RESPONSE_SCHEMA = {
   type: Type.OBJECT,
   properties: {
-    situation: {
-      type: Type.STRING,
-      description: 'สรุปสถานการณ์เฉพาะที่ผู้ใช้เล่าจริง หากไม่ได้ระบุให้คืน ""',
-    },
-    automatic_thoughts: {
-      type: Type.STRING,
-      description: 'ความคิดหรือเสียงในใจเฉพาะที่ผู้ใช้เล่าจริง หากไม่ได้ระบุให้คืน ""',
-    },
-    thought_belief_percent: {
-      type: Type.INTEGER,
-      description: 'ระดับความเชื่อในความคิด (0-100) เฉพาะเมื่อผู้ใช้ระบุตัวเลขไว้ชัดเจน หากไม่ได้ระบุให้คืน -1',
-    },
+    generated_story: { type: Type.STRING, description: 'เรื่องเล่า 2-3 ประโยคสำหรับ Diary' },
+    situation: { type: Type.STRING },
+    automatic_thoughts: { type: Type.STRING },
+    thought_belief_percent: { type: Type.INTEGER, description: '0-100 หรือ -1' },
     cognitive_biases: {
       type: Type.ARRAY,
-      description: 'รายการอคติทางความคิดที่สังเกตได้จริงจากข้อความ 0-3 ข้อ',
       items: {
         type: Type.OBJECT,
         properties: {
-          name_th: {
-            type: Type.STRING,
-            description: 'ชื่ออคติทางความคิดภาษาไทยพร้อมวงเล็บอังกฤษ',
-          },
-          clue_from_text: {
-            type: Type.STRING,
-            description: 'ส่วนของข้อความที่ชวนให้สังเกตเห็นรูปแบบนี้',
-          },
-          gentle_reframe_question: {
-            type: Type.STRING,
-            description: 'คำถามชวนสำรวจมุมมองอย่างอ่อนโยน 1 ประโยค',
-          },
+          name_th: { type: Type.STRING },
+          clue_from_text: { type: Type.STRING },
+          gentle_reframe_question: { type: Type.STRING },
         },
         required: ['name_th', 'clue_from_text', 'gentle_reframe_question'],
       },
     },
     emotions: {
       type: Type.ARRAY,
-      description: 'รายการอารมณ์ที่ผู้ใช้ระบุจริงเท่านั้น หากไม่ได้กล่าวถึงอารมณ์ให้คืน []',
       items: {
         type: Type.OBJECT,
         properties: {
-          label: { type: Type.STRING, description: 'ชื่ออารมณ์ตามที่ผู้ใช้เล่า' },
-          intensity_10: {
-            type: Type.INTEGER,
-            description: 'คะแนนเต็ม 10 เฉพาะเมื่อผู้ใช้ระบุคะแนนไว้จริง หากไม่ได้ระบุคะแนนให้คืน -1',
-          },
+          label: { type: Type.STRING },
+          intensity_10: { type: Type.INTEGER, description: '0-10 หรือ -1' },
         },
         required: ['label', 'intensity_10'],
       },
     },
-    physical_sensations: {
-      type: Type.STRING,
-      description: 'อาการทางกายที่ผู้ใช้กล่าวถึงจริง หากไม่ได้กล่าวถึงให้คืน ""',
-    },
-    behaviors_or_urges: {
-      type: Type.STRING,
-      description: 'พฤติกรรมหรือวิธีจัดการที่ผู้ใช้กล่าวถึงจริง หากไม่ได้กล่าวถึงให้คืน ""',
-    },
-    empathic_reflection: {
-      type: Type.STRING,
-      description: 'ข้อความสะท้อนความเข้าใจแบบ Reflective Mirror 2-3 ประโยค',
-    },
+    physical_sensations: { type: Type.STRING },
+    behaviors_or_urges: { type: Type.STRING },
+    empathic_reflection: { type: Type.STRING },
     broad_emotional_need: {
       type: Type.STRING,
-      description: 'เลือกเพียงหนึ่งค่า: grounding | warmth_rest | release_calm | hope_space',
+      description: 'grounding|warmth_rest|release_calm|hope_space',
     },
-    gentle_next_step: {
+    gentle_next_step: { type: Type.STRING },
+    scene_key: {
       type: Type.STRING,
-      description: 'ก้าวเล็กๆ ที่อ่อนโยน 1-2 ประโยค',
+      description:
+        'work_desk|study_books|rainy_window|social_cafe|night_overthink|home_quiet|city_commute|dawn_horizon',
     },
-    story_theme: STORY_THEME_SCHEMA,
+    scene_title_th: { type: Type.STRING, description: 'ชื่อธีมสั้น <=30 ตัวอักษร' },
   },
   required: [
+    'generated_story',
     'situation',
     'automatic_thoughts',
     'thought_belief_percent',
@@ -327,17 +396,19 @@ const CBT_RESPONSE_SCHEMA = {
     'empathic_reflection',
     'broad_emotional_need',
     'gentle_next_step',
-    'story_theme',
+    'scene_key',
+    'scene_title_th',
   ],
 };
 
-const FREE_GEMINI_MODELS = ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'] as const;
+// Prioritize lowest-token zero-thinking model first
+const FREE_GEMINI_MODELS = ['gemini-3.1-flash-lite', 'gemini-4-hydrogen'] as const;
 
 async function generateStructuredJsonWithFreeGemini(
   ai: GoogleGenAI,
   userPrompt: string,
   systemInstruction: string,
-  responseSchema: Record<string, unknown>
+  responseSchema?: Record<string, unknown>
 ): Promise<{ text: string; modelUsed: string }> {
   let lastError: unknown;
 
@@ -352,11 +423,18 @@ async function generateStructuredJsonWithFreeGemini(
           contents: userPrompt,
           config: {
             systemInstruction,
-            responseMimeType: 'application/json',
-            responseSchema,
-            ...(modelName === 'gemini-4-hydrogen'
-              ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+            ...(responseSchema
+              ? {
+                  responseMimeType: 'application/json',
+                  responseSchema,
+                }
               : {}),
+            thinkingConfig: {
+              thinkingLevel:
+                modelName === 'gemini-3.1-flash-lite'
+                  ? ThinkingLevel.MINIMAL
+                  : ThinkingLevel.LOW,
+            },
           },
         });
 
@@ -492,6 +570,41 @@ function sanitizeStoryTheme(rawTheme: unknown) {
   };
 }
 
+const SCENE_DEFAULTS: Record<string, { caption: string; accent: string }> = {
+  work_desk: {
+    caption: 'พื้นที่พักใจจากเรื่องงานและความรับผิดชอบ',
+    accent: '#4F46E5',
+  },
+  study_books: {
+    caption: 'มุมสงบให้ใจได้พักจากความกดดันเรื่องเรียน',
+    accent: '#0D9488',
+  },
+  rainy_window: {
+    caption: 'ความรู้สึกหนักใจกำลังถูกโอบรับไว้อย่างอ่อนโยน',
+    accent: '#4F46E5',
+  },
+  social_cafe: {
+    caption: 'มุมเงียบสำหรับทบทวนบทสนทนาและความสัมพันธ์',
+    accent: '#D97706',
+  },
+  night_overthink: {
+    caption: 'แสงดาวและโคมไฟอ่อนๆ อยู่เป็นเพื่อนในคืนที่คิดมาก',
+    accent: '#6366F1',
+  },
+  home_quiet: {
+    caption: 'มุมพักเงียบๆ ชวนวางภาระหนักลงชั่วคราว',
+    accent: '#D97706',
+  },
+  city_commute: {
+    caption: 'แสงเย็นอ่อนๆ ในช่วงเปลี่ยนผ่านของวัน',
+    accent: '#F59E0B',
+  },
+  dawn_horizon: {
+    caption: 'พื้นที่โปร่งสบายสำหรับจัดระเบียบความคิด',
+    accent: '#4F46E5',
+  },
+};
+
 async function startServer() {
   const app = express();
   const httpServer = http.createServer(app);
@@ -502,20 +615,98 @@ async function startServer() {
   });
 
   app.get('/api/config/status', (req, res) => {
-    const bucket = getBucket(getClientKey(req));
-    res.json({
-      cloudLlmUsedToday: bucket.llmCount,
-      cloudLlmDailyLimit: DAILY_LLM_LIMIT,
-      cloudSttUsedToday: bucket.sttCount,
-      cloudSttDailyLimit: DAILY_STT_LIMIT,
-      optInVisualUsedThisWeek: bucket.visualCount,
-      optInVisualWeeklyLimit: DAILY_VISUAL_LIMIT,
-      killSwitchActive: KILL_SWITCH,
-      regionNotice: REGION_NOTICE,
-    });
+    const { aiTrialUsed, ipBucket } = getTrialUsage(req, res);
+    res.json(buildQuotaPayload(aiTrialUsed, ipBucket));
+  });
+
+  // Token-saving AI story drafter (1 call = ~60-100 output tokens, counts toward 2-trial per user limit)
+  app.post('/api/story/generate', async (req, res) => {
+    if (!isSameOriginPost(req)) {
+      res.status(403).json({ error: 'Invalid request origin' });
+      return;
+    }
+    if (KILL_SWITCH) {
+      res.status(503).json({
+        error: 'ฟีเจอร์ Cloud ถูกปิดชั่วคราว คุณยังพิมพ์เล่าและทำบนเครื่องได้ตามปกติ',
+      });
+      return;
+    }
+
+    const { aiTrialUsed, aiTrialLimit, ipBucket, keys } = getTrialUsage(req, res);
+    if (aiTrialUsed >= aiTrialLimit || ipBucket.aiCallsToday >= IP_DAILY_AI_CEILING) {
+      res.status(429).json({
+        trialExhausted: true,
+        error: `ใช้สิทธิ์ทดลอง AI ฟรีครบ ${aiTrialLimit} ครั้งแล้ว คุณยังพิมพ์/กรอก Diary บนเครื่องได้ฟรีไม่จำกัด`,
+        quota: buildQuotaPayload(aiTrialUsed, ipBucket),
+      });
+      return;
+    }
+
+    const { keywords, topics } = req.body as {
+      keywords?: string;
+      topics?: string[];
+    };
+
+    const topicList = Array.isArray(topics)
+      ? topics
+          .filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
+          .map((t) => t.trim().slice(0, 40))
+          .slice(0, 4)
+      : [];
+
+    const combinedRaw = [topicList.join(', '), typeof keywords === 'string' ? keywords.trim() : '']
+      .filter(Boolean)
+      .join(' — ');
+
+    if (combinedRaw.length < 3) {
+      res.status(400).json({ error: 'กรุณาพิมพ์คีย์เวิร์ดหรือเลือกหัวข้ออย่างน้อย 3 ตัวอักษร' });
+      return;
+    }
+
+    const serverDeid = deidentifyThaiText(combinedRaw.slice(0, 800), { enableSecondPass: true });
+    const safePromptText = serverDeid.anonymizedText.trim();
+
+    if (hasServerHighRiskSignal(safePromptText)) {
+      res.status(422).json({
+        circuitBreaker: true,
+        error: 'ตรวจพบสัญญาณความเสี่ยงสูง ระบบหยุดการประมวลผลอัตโนมัติ กรุณาติดต่อสายด่วน 1323 หรือ 1669',
+      });
+      return;
+    }
+
+    try {
+      const ai = getAiClient();
+      const storyPrompt = `ช่วยร่างเรื่องเล่าสำหรับบันทึก Diary ภาษาไทย (มุมมองบุคคลที่ 1 ใช้คำว่า "เรา" หรือละประธาน) ยาว 2-3 ประโยค ให้อ่านลื่นไหล อ่อนโยน ชัดเจน จากคีย์เวิร์ดนี้:
+"${safePromptText}"
+กฎ: ห้ามแต่งเหตุการณ์รุนแรงเกินจริง ห้ามวินิจฉัยโรค ห้ามเติมรหัส [PERSON_1] หรือวงเล็บเหลี่ยมเองหากไม่มีอยู่ในข้อความเดิม และตอบเป็นข้อความเรื่องเล่าอย่างเดียวไม่ต้องมีหัวข้อ`;
+
+      const { text: rawStory } = await generateStructuredJsonWithFreeGemini(
+        ai,
+        storyPrompt,
+        'เขียนเรื่องเล่าสั้น 2-3 ประโยคภาษาไทยที่เป็นธรรมชาติและประหยัดคำ'
+      );
+
+      const scrubbedStory = deidentifyThaiText(rawStory.trim().slice(0, 800), {
+        enableSecondPass: true,
+      }).anonymizedText.trim();
+
+      const nextUsed = consumeTrialUsage(keys, ipBucket);
+
+      res.json({
+        story: scrubbedStory,
+        quota: buildQuotaPayload(nextUsed, ipBucket),
+      });
+    } catch (err: unknown) {
+      const friendly = formatFriendlyThaiApiError(err);
+      res.status(friendly.status).json({ error: friendly.message });
+    }
   });
 
   app.post('/api/cbt/reflect', async (req, res) => {
+    if (!isSameOriginPost(req)) {
+      res.status(403).json({ error: 'Invalid request origin' });
+      return;
+    }
     if (KILL_SWITCH) {
       res.status(503).json({
         error: 'ฟีเจอร์ Cloud ถูกปิดชั่วคราวเพื่อความปลอดภัย คุณยังจัดโครงสร้างความคิดบนเครื่องได้ตามปกติ',
@@ -523,11 +714,12 @@ async function startServer() {
       return;
     }
 
-    const clientKey = getClientKey(req);
-    const bucket = getBucket(clientKey);
-    if (bucket.llmCount >= DAILY_LLM_LIMIT) {
+    const { aiTrialUsed, aiTrialLimit, ipBucket, keys } = getTrialUsage(req, res);
+    if (aiTrialUsed >= aiTrialLimit || ipBucket.aiCallsToday >= IP_DAILY_AI_CEILING) {
       res.status(429).json({
-        error: `ครบโควตาการใช้งาน Cloud รายวันแล้ว (${DAILY_LLM_LIMIT} ครั้ง/วัน) เพื่อความยั่งยืนของระบบฟรี`,
+        trialExhausted: true,
+        error: `ใช้สิทธิ์ทดลอง AI ฟรีครบ ${aiTrialLimit} ครั้งแล้ว คุณยังใช้ "ทำบนเครื่องเอง" หรือ "กรอก Diary เอง" ได้ฟรีไม่จำกัด`,
+        quota: buildQuotaPayload(aiTrialUsed, ipBucket),
       });
       return;
     }
@@ -537,8 +729,8 @@ async function startServer() {
       mode?: 'standard' | 'limited';
     };
 
-    if (!anonymizedText || typeof anonymizedText !== 'string' || anonymizedText.trim().length < 5) {
-      res.status(400).json({ error: 'กรุณาระบุข้อความที่ต้องการสะท้อนความรู้สึกอย่างน้อย 5 ตัวอักษร' });
+    if (!anonymizedText || typeof anonymizedText !== 'string' || anonymizedText.trim().length < 3) {
+      res.status(400).json({ error: 'กรุณาระบุข้อความหรือคีย์เวิร์ดอย่างน้อย 3 ตัวอักษร' });
       return;
     }
 
@@ -547,8 +739,8 @@ async function startServer() {
       return;
     }
 
-    // Server-side defense-in-depth de-identification before any Gemini call
-    const serverDeid = deidentifyThaiText(anonymizedText, { enableSecondPass: true });
+    // Server-side defense-in-depth de-identification before any Gemini call; cap prompt length to save tokens
+    const serverDeid = deidentifyThaiText(anonymizedText.slice(0, 1200), { enableSecondPass: true });
     const safeInputText = serverDeid.anonymizedText.trim();
 
     if (hasServerHighRiskSignal(safeInputText)) {
@@ -566,7 +758,7 @@ async function startServer() {
 
       const { text: rawText } = await generateStructuredJsonWithFreeGemini(
         ai,
-        `ข้อความที่ผ่านการปิดบังตัวตนอัตโนมัติแล้ว:\n"""\n${safeInputText}\n"""`,
+        `ข้อความ:\n"""\n${safeInputText}\n"""`,
         systemInstruction,
         CBT_RESPONSE_SCHEMA
       );
@@ -582,6 +774,7 @@ async function startServer() {
         return s;
       };
 
+      parsed.generated_story = cleanMissingSentinel(parsed.generated_story).slice(0, 600);
       parsed.situation = cleanMissingSentinel(parsed.situation);
       parsed.automatic_thoughts = cleanMissingSentinel(parsed.automatic_thoughts);
       parsed.physical_sensations = cleanMissingSentinel(parsed.physical_sensations);
@@ -612,11 +805,27 @@ async function startServer() {
             })
         : [];
 
-      parsed.story_theme = sanitizeStoryTheme(parsed.story_theme);
+      const sceneKey =
+        typeof parsed.scene_key === 'string' && ALLOWED_SCENE_KEYS.has(parsed.scene_key)
+          ? parsed.scene_key
+          : 'dawn_horizon';
+      const sceneMeta = SCENE_DEFAULTS[sceneKey] ?? SCENE_DEFAULTS.dawn_horizon;
+      const sceneTitle =
+        typeof parsed.scene_title_th === 'string' && parsed.scene_title_th.trim()
+          ? parsed.scene_title_th.trim().slice(0, 60)
+          : 'ภาพบรรยากาศเรื่องราวของคุณ';
+      parsed.story_theme = {
+        scene_key: sceneKey,
+        title_th: sceneTitle,
+        mood_caption_th: sceneMeta.caption,
+        accent_color: sceneMeta.accent,
+      };
+      delete parsed.scene_key;
+      delete parsed.scene_title_th;
 
       parsed.cognitive_biases = Array.isArray(parsed.cognitive_biases)
         ? parsed.cognitive_biases
-            .slice(0, 3)
+            .slice(0, 2)
             .filter(
               (b: { name_th?: string; clue_from_text?: string; gentle_reframe_question?: string }) =>
                 b && typeof b.name_th === 'string' && b.name_th.trim().length > 0
@@ -638,15 +847,17 @@ async function startServer() {
 
       // Post-AI scrub: guarantee no names/PII survive in the returned CBT summary
       const scrubbedReflection = deidentifyCbtResult(parsed);
+      if (scrubbedReflection.generated_story) {
+        scrubbedReflection.generated_story = deidentifyThaiText(scrubbedReflection.generated_story, {
+          enableSecondPass: true,
+        }).anonymizedText;
+      }
 
-      bucket.llmCount += 1;
+      const nextUsed = consumeTrialUsage(keys, ipBucket);
 
       res.json({
         reflection: scrubbedReflection,
-        quota: {
-          cloudLlmUsedToday: bucket.llmCount,
-          cloudLlmDailyLimit: DAILY_LLM_LIMIT,
-        },
+        quota: buildQuotaPayload(nextUsed, ipBucket),
       });
     } catch (err: unknown) {
       const friendly = formatFriendlyThaiApiError(err);
@@ -654,8 +865,12 @@ async function startServer() {
     }
   });
 
-  // Free-tier Gemini Story Visual Scene Composer (no paid *-image model required)
+  // Token-saving Gemini Visual Scene Composer (shares per-user 2-trial AI limit)
   app.post('/api/visual/compose', async (req, res) => {
+    if (!isSameOriginPost(req)) {
+      res.status(403).json({ error: 'Invalid request origin' });
+      return;
+    }
     if (KILL_SWITCH) {
       res.status(503).json({
         error: 'ฟีเจอร์ Cloud ถูกปิดชั่วคราว คุณยังดูภาพบรรยากาศบนเครื่องได้ตามปกติ',
@@ -663,11 +878,12 @@ async function startServer() {
       return;
     }
 
-    const clientKey = getClientKey(req);
-    const bucket = getBucket(clientKey);
-    if (bucket.visualCount >= DAILY_VISUAL_LIMIT) {
+    const { aiTrialUsed, aiTrialLimit, ipBucket, keys } = getTrialUsage(req, res);
+    if (aiTrialUsed >= aiTrialLimit || ipBucket.aiCallsToday >= IP_DAILY_AI_CEILING) {
       res.status(429).json({
-        error: `ครบโควตาสร้างภาพด้วย Gemini ฟรีรายวันแล้ว (${DAILY_VISUAL_LIMIT} ครั้ง/วัน)`,
+        trialExhausted: true,
+        error: `ใช้สิทธิ์ทดลอง AI ฟรีครบ ${aiTrialLimit} ครั้งแล้ว คุณยังเปลี่ยนฉากภาพบนเครื่องได้ฟรี`,
+        quota: buildQuotaPayload(aiTrialUsed, ipBucket),
       });
       return;
     }
@@ -683,7 +899,7 @@ async function startServer() {
       return;
     }
 
-    const serverDeid = deidentifyThaiText(anonymizedText, { enableSecondPass: true });
+    const serverDeid = deidentifyThaiText(anonymizedText.slice(0, 600), { enableSecondPass: true });
     const safeVisualText = serverDeid.anonymizedText.trim();
 
     if (hasServerHighRiskSignal(safeVisualText)) {
@@ -696,16 +912,11 @@ async function startServer() {
 
     try {
       const ai = getAiClient();
-      const visualSystemInstruction = `คุณคือนักออกแบบฉากภาพบรรยากาศบำบัดของแอป KitArRai (คิดอะไร)
-หน้าที่ของคุณคือวิเคราะห์เนื้อหาที่ผ่านการปิดบังตัวตนแล้ว และออกแบบ "ภาพฉากสถานที่ปลอดภัยและบรรยากาศ" เป็น JSON ตาม schema ที่กำหนด
-กฎความปลอดภัย:
-1. ห้ามมีบุคคล ใบหน้า ร่างกายคน สิ่งของอันตราย ของมีคม อาวุธ ยา หรือภาพรุนแรงเด็ดขาด
-2. เลือกโทนสี HEX ที่กลมกลืน นุ่มนวล สบายตา สะท้อนอารมณ์และความหวังอย่างอ่อนโยน
-3. เลือก setting_elements 3-5 อย่างที่เข้ากับเรื่องราวจริง และหากมี previousSceneKey ให้เปลี่ยน scene_key, time_of_day, atmosphere_effect และชุดสีให้แตกต่างจากเดิมอย่างสร้างสรรค์`;
+      const visualSystemInstruction = `ออกแบบฉากภาพปลอดภัย KitArRai เป็น JSON: ห้ามมีบุคคล/อาวุธ/ยา สีโทนสงบ เลือก 3-4 elements และเปลี่ยนฉากจาก previousSceneKey`;
 
       const { text: rawVisual } = await generateStructuredJsonWithFreeGemini(
         ai,
-        `บริบทเรื่องราว (ปิดบังตัวตนแล้ว):\n"""\n${safeVisualText.slice(0, 1500)}\n"""\nความต้องการทางใจหลัก: ${broadEmotionalNeed || 'grounding'}\nฉากก่อนหน้า: ${previousSceneKey || 'none'}`,
+        `บริบท: "${safeVisualText}"\nneed: ${broadEmotionalNeed || 'grounding'}\nprev: ${previousSceneKey || 'none'}`,
         visualSystemInstruction,
         STORY_THEME_SCHEMA
       );
@@ -723,14 +934,11 @@ async function startServer() {
         { enableSecondPass: true }
       ).anonymizedText;
 
-      bucket.visualCount += 1;
+      const nextUsed = consumeTrialUsage(keys, ipBucket);
 
       res.json({
         story_theme: sanitizedTheme,
-        quota: {
-          optInVisualUsedThisWeek: bucket.visualCount,
-          optInVisualWeeklyLimit: DAILY_VISUAL_LIMIT,
-        },
+        quota: buildQuotaPayload(nextUsed, ipBucket),
       });
     } catch (err: unknown) {
       const friendly = formatFriendlyThaiApiError(err);
@@ -739,6 +947,10 @@ async function startServer() {
   });
 
   app.post('/api/stt/transcribe', async (req, res) => {
+    if (!isSameOriginPost(req)) {
+      res.status(403).json({ error: 'Invalid request origin' });
+      return;
+    }
     if (KILL_SWITCH) {
       res.status(503).json({
         error: 'บริการถอดความบน Cloud ปิดชั่วคราว กรุณาพิมพ์ข้อความหรือใช้เสียงบนอุปกรณ์',
@@ -746,9 +958,8 @@ async function startServer() {
       return;
     }
 
-    const clientKey = getClientKey(req);
-    const bucket = getBucket(clientKey);
-    if (bucket.sttCount >= DAILY_STT_LIMIT) {
+    const { ipBucket } = getTrialUsage(req, res);
+    if (ipBucket.sttCount >= DAILY_STT_LIMIT) {
       res.status(429).json({
         error: `ครบโควตาถอดความเสียงบน Cloud รายวันแล้ว (${DAILY_STT_LIMIT} ครั้ง/วัน) คุณยังพิมพ์ข้อความได้ไม่จำกัด`,
       });
@@ -784,14 +995,14 @@ async function startServer() {
         },
       });
 
-      bucket.sttCount += 1;
+      ipBucket.sttCount += 1;
       const transcript = (response.text ?? '').trim();
 
       res.json({
         transcript,
         confidence: transcript.length > 0 ? 0.85 : 0.35,
         quota: {
-          cloudSttUsedToday: bucket.sttCount,
+          cloudSttUsedToday: ipBucket.sttCount,
           cloudSttDailyLimit: DAILY_STT_LIMIT,
         },
       });

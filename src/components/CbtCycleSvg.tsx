@@ -58,6 +58,7 @@ interface CbtCycleSvgProps {
   isRegeneratingVisual?: boolean;
   visualError?: string | null;
   onRegenerateVisual?: () => void;
+  aiTrialsRemaining?: number;
   belowDiagramExtra?: React.ReactNode;
   rightEditorActions?: React.ReactNode;
   rightSidebarExtra?: React.ReactNode;
@@ -125,6 +126,7 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
   isRegeneratingVisual = false,
   visualError = null,
   onRegenerateVisual,
+  aiTrialsRemaining = 2,
   belowDiagramExtra,
   rightEditorActions,
   rightSidebarExtra,
@@ -409,6 +411,7 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
         isRegenerating={isRegeneratingVisual}
         visualError={visualError}
         onRegenerateVisual={onRegenerateVisual}
+        aiTrialsRemaining={aiTrialsRemaining}
       />
 
       {/* 2. Top Priority Section directly under Story Theme: Left (Diagram + Breathing/Body) & Right (Editor + Safe Place Gacha) */}
@@ -1233,6 +1236,25 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
             </button>
           )}
         </div>
+
+        {reflection.generated_story && (
+          <div className="mt-3 rounded-2xl border border-[#C7D2FE] bg-[#F8F9FF] p-3.5">
+            <label className="block text-xs font-bold text-[#4F46E5]">
+              เรื่องเล่าที่เรียบเรียงไว้สำหรับ Diary (แก้ไขได้)
+            </label>
+            <textarea
+              rows={2}
+              value={reflection.generated_story}
+              onChange={(e) =>
+                onChange({
+                  ...reflection,
+                  generated_story: e.target.value,
+                })
+              }
+              className="mt-1.5 w-full rounded-xl border border-[#E4E8F2] bg-white px-3 py-2 text-xs sm:text-sm leading-relaxed text-[#171D2E] focus:border-[#4F46E5] focus:outline-none"
+            />
+          </div>
+        )}
 
         <p className="mt-3 text-sm sm:text-base leading-relaxed text-[#1E293B]">
           {reflection.empathic_reflection}

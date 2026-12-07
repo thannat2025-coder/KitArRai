@@ -161,6 +161,9 @@ export function buildPlainTextSummary(entry: StoredReflectionEntry): string {
     sourceLine,
     'หมายเหตุ: สรุปนี้จัดทำโดยผู้ใช้เพื่อช่วยเรียบเรียงความคิด ไม่ใช่เวชระเบียนหรือการวินิจฉัยโรค',
     '',
+    ...(entry.cbt.generated_story
+      ? ['เรื่องเล่าที่เรียบเรียงไว้:', entry.cbt.generated_story, '']
+      : []),
     '1. สถานการณ์:',
     entry.cbt.situation || 'ยังไม่ระบุ',
     '',

@@ -149,6 +149,7 @@ export interface CognitiveBiasItem {
 }
 
 export interface CbtReflectionResult {
+  generated_story?: string;
   situation: string;
   automatic_thoughts: string;
   thought_belief_percent?: number | null; // 0-100 explicit belief percentage; null if not specified
@@ -179,6 +180,8 @@ export interface StoredReflectionEntry {
 }
 
 export interface QuotaStatus {
+  aiTrialUsed: number;
+  aiTrialLimit: number;
   cloudLlmUsedToday: number;
   cloudLlmDailyLimit: number;
   cloudSttUsedToday: number;

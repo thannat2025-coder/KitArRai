@@ -668,6 +668,17 @@ function renderStoryThemeMotif(sceneKey: StorySceneKey): React.ReactNode {
   }
 }
 
+const SCENE_ORDER: StorySceneKey[] = [
+  'work_desk',
+  'study_books',
+  'rainy_window',
+  'social_cafe',
+  'night_overthink',
+  'home_quiet',
+  'city_commute',
+  'dawn_horizon',
+];
+
 export const StoryThemeVisual: React.FC<{
   reflection: CbtReflectionResult;
   safetyLevel: 0 | 1 | 2 | 3;
@@ -675,6 +686,7 @@ export const StoryThemeVisual: React.FC<{
   isRegenerating?: boolean;
   visualError?: string | null;
   onRegenerateVisual?: () => void;
+  aiTrialsRemaining?: number;
 }> = ({
   reflection,
   safetyLevel,
@@ -682,14 +694,30 @@ export const StoryThemeVisual: React.FC<{
   isRegenerating = false,
   visualError = null,
   onRegenerateVisual,
+  aiTrialsRemaining = 2,
 }) => {
   const [imgError, setImgError] = useState(false);
   const [viewMode, setViewMode] = useState<'ai_scene' | 'photo'>('ai_scene');
+  const [localSceneOffset, setLocalSceneOffset] = useState(0);
   const svgRef = useRef<SVGSVGElement | null>(null);
 
-  const theme =
+  const baseTheme =
     reflection.story_theme ??
     inferStoryThemeFromText(`${reflection.situation} ${reflection.automatic_thoughts}`);
+  const effectiveSceneKey =
+    localSceneOffset > 0
+      ? SCENE_ORDER[
+          (SCENE_ORDER.indexOf(baseTheme.scene_key) + localSceneOffset) % SCENE_ORDER.length
+        ]
+      : baseTheme.scene_key;
+  const theme =
+    localSceneOffset > 0
+      ? {
+          ...baseTheme,
+          scene_key: effectiveSceneKey,
+          visual_blueprint: SCENE_CONFIGS[effectiveSceneKey].defaultBlueprint,
+        }
+      : baseTheme;
   const scene = SCENE_CONFIGS[theme.scene_key] ?? SCENE_CONFIGS.dawn_horizon;
   const activeBlueprint = theme.visual_blueprint ?? scene.defaultBlueprint;
 
@@ -869,15 +897,28 @@ export const StoryThemeVisual: React.FC<{
             <span className="hidden sm:inline">บันทึก</span>
           </button>
 
-          {onRegenerateVisual && (
+          <button
+            type="button"
+            onClick={() => setLocalSceneOffset((n) => n + 1)}
+            title="สลับฉากฟรีบนเครื่อง (ไม่ใช้ Token)"
+            className="inline-flex h-8 items-center gap-1 rounded-xl bg-white/92 px-2.5 text-[11px] font-semibold text-[#334155] shadow-xs backdrop-blur-xs hover:bg-white"
+          >
+            <RefreshCw className="h-3.5 w-3.5 text-[#4F46E5]" />
+            <span>เปลี่ยนฉาก</span>
+          </button>
+
+          {onRegenerateVisual && aiTrialsRemaining > 0 && (
             <button
               type="button"
               disabled={isRegenerating}
-              onClick={onRegenerateVisual}
+              onClick={() => {
+                setLocalSceneOffset(0);
+                onRegenerateVisual();
+              }}
               className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-[#4F46E5]/95 px-3 text-[11px] font-semibold text-white shadow-xs backdrop-blur-xs hover:bg-[#4338CA] disabled:opacity-60"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${isRegenerating ? 'animate-spin' : ''}`} />
-              <span>{isRegenerating ? 'กำลังสร้างภาพ...' : 'สร้างภาพใหม่ (AI ฟรี)'}</span>
+              <Sparkles className={`h-3.5 w-3.5 ${isRegenerating ? 'animate-spin' : ''}`} />
+              <span>{isRegenerating ? 'กำลังสร้างภาพ...' : 'สร้างภาพ AI'}</span>
             </button>
           )}
         </div>

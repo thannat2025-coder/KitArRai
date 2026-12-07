@@ -111,9 +111,9 @@ const SETTINGS_GUIDE: {
   detail: string;
 }[] = [
   {
-    title: 'ระบบ AI ฟรี / กรอก Diary เอง',
+    title: 'ทดลอง AI ฟรี 2 ครั้ง / ทำบนเครื่องไม่จำกัด',
     detail:
-      'แอปเชื่อมระบบ AI ฟรีให้อัตโนมัติเพื่อช่วยเรียบเรียงความคิดและสร้างภาพประกอบหลังซ่อนชื่อแล้ว (ไม่ต้องใส่คีย์เอง) หรือกด “กรอก Diary เอง” / “ทำบนเครื่องเอง” ได้ทุกเมื่อ',
+      'ทดลองให้ AI ช่วยร่างเรื่องเล่าและเรียบเรียงเป็นบันทึก 5 ส่วนได้ฟรีคนละ 2 ครั้ง (แบบประหยัด Token) หลังจากนั้นยังใช้ “ทำบนเครื่องเอง” หรือ “กรอก Diary เอง” ได้ฟรีไม่จำกัด',
   },
   {
     title: 'เก็บบันทึกเข้ารหัสบนเครื่องนี้',
@@ -372,7 +372,9 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
                     <strong>Cloud:</strong> ไม่นำข้อมูลฝึกโมเดล · {quota?.regionNotice ?? 'asia-southeast1'}
                   </li>
                   <li className="tabular-nums">
-                    <strong>เรียบเรียงความคิด:</strong> {quota?.cloudLlmUsedToday ?? 0}/{quota?.cloudLlmDailyLimit ?? 20} ครั้ง/วัน
+                    <strong>ทดลอง AI ช่วยเล่า & เรียบเรียง:</strong>{' '}
+                    {quota?.aiTrialUsed ?? quota?.cloudLlmUsedToday ?? 0}/
+                    {quota?.aiTrialLimit ?? quota?.cloudLlmDailyLimit ?? 2} ครั้งต่อผู้ใช้
                   </li>
                   <li className="tabular-nums">
                     <strong>ถอดความเสียง:</strong> {quota?.cloudSttUsedToday ?? 0}/{quota?.cloudSttDailyLimit ?? 5} ครั้ง/วัน

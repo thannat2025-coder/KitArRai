@@ -17,7 +17,7 @@ const KILL_SWITCH = process.env.FEATURE_KILL_SWITCH === 'true';
 const REGION_NOTICE =
   process.env.PDPA_PROCESSING_REGION || 'asia-southeast1 (Zero Data Retention Policy)';
 
-const USER_AI_TRIAL_LIMIT = 2;
+const USER_AI_TRIAL_LIMIT = 1;
 const DAILY_STT_LIMIT = 5;
 const IP_DAILY_AI_CEILING = 8;
 

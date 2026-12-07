@@ -99,7 +99,8 @@ export const OnboardingConsent: React.FC<OnboardingConsentProps> = ({
     if (!acceptedAllTerms) return;
     onComplete({
       ageConfirmed18Plus: true,
-      consentCloudAnonymizedCbt: isGuestMode ? false : true,
+      aiMode: isGuestMode ? 'manual_diary' : deviceGeminiAllowed ? 'own_device' : 'developer_trial',
+      consentCloudAnonymizedCbt: isGuestMode ? false : !deviceGeminiAllowed,
       consentDeviceGemini: isGuestMode ? false : deviceGeminiAllowed,
       consentLocalEncryptedHistory: true,
       consentResearchAnonymousStats: false,

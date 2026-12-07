@@ -122,6 +122,7 @@ const STORY_THEME_JSON_SCHEMA: Record<string, unknown> = {
 const CBT_JSON_SCHEMA: Record<string, unknown> = {
   type: 'object',
   properties: {
+    generated_story: { type: 'string' },
     situation: { type: 'string' },
     automatic_thoughts: { type: 'string' },
     thought_belief_percent: { type: 'integer' },
@@ -159,6 +160,7 @@ const CBT_JSON_SCHEMA: Record<string, unknown> = {
     story_theme: STORY_THEME_JSON_SCHEMA,
   },
   required: [
+    'generated_story',
     'situation',
     'automatic_thoughts',
     'thought_belief_percent',
@@ -188,9 +190,10 @@ function buildDeviceSystemInstruction(mode: 'standard' | 'limited'): string {
 3. cognitive_biases: สกัดอคติทางความคิดที่สังเกตได้จริงจากคำพูด (0-3 ข้อ ถ้าไม่ชัดให้คืน [])
 4. broad_emotional_need: เลือกหนึ่งค่าจาก "grounding" | "warmth_rest" | "release_calm" | "hope_space"
 5. story_theme: เลือก scene_key, title_th, mood_caption_th, accent_color (HEX) พร้อม visual_blueprint ที่ไม่มีบุคคล ไม่มีของอันตราย (ระบุ time_of_day, sky_top_hex, sky_bottom_hex, glow_hex, horizon_hex, atmosphere_effect, setting_elements 3-5 อย่าง, focal_summary_th)
-6. empathic_reflection: สะท้อนความเข้าใจภาษาไทยอบอุ่น 2-3 ประโยค
-7. gentle_next_step: ก้าวเล็กๆ ที่อ่อนโยน 1-2 ประโยค
-8. ตอบเป็น JSON object เท่านั้น ห้ามมีข้อความอื่นนอก JSON`;
+6. generated_story: เรียบเรียงคำเล่าของผู้ใช้ให้เป็นเรื่องเล่าภาษาไทยสั้น 2-3 ประโยคอ่อนโยนสำหรับบันทึก Diary (ห้ามแต่งเติมเหตุการณ์ที่ผู้ใช้ไม่ได้เล่า)
+7. empathic_reflection: สะท้อนความเข้าใจภาษาไทยอบอุ่น 2-3 ประโยค
+8. gentle_next_step: ก้าวเล็กๆ ที่อ่อนโยน 1-2 ประโยค
+9. ตอบเป็น JSON object เท่านั้น ห้ามมีข้อความอื่นนอก JSON`;
 
   if (mode === 'limited') {
     return `${base}
@@ -497,6 +500,7 @@ function sanitizeCbtReflectionPayload(
       : 'ลองให้เวลากับตัวเองได้พักหายใจช้าๆ สักครู่ และค่อยๆ สำรวจสิ่งที่อยู่ตรงหน้าทีละก้าว';
 
   return {
+    generated_story: cleanMissingSentinel(parsed.generated_story).slice(0, 600) || undefined,
     situation: cleanMissingSentinel(parsed.situation),
     automatic_thoughts: cleanMissingSentinel(parsed.automatic_thoughts),
     thought_belief_percent: thoughtBeliefPercent,
@@ -511,6 +515,49 @@ function sanitizeCbtReflectionPayload(
     ai_source: 'device_gemini',
     limitedMode: mode === 'limited',
   };
+}
+
+export async function draftStoryWithDeviceGemini(
+  anonymizedKeywords: string
+): Promise<string | null> {
+  const available = await isDeviceGeminiAvailable();
+  if (!available) return null;
+
+  const systemInstruction =
+    'เขียนเรื่องเล่าสั้น 2-3 ประโยคภาษาไทยมุมมองบุคคลที่ 1 ("เรา") สำหรับบันทึก Diary จากคีย์เวิร์ดที่ปิดบังตัวตนแล้ว ห้ามแต่งเหตุการณ์รุนแรงเกินจริง ห้ามวินิจฉัยโรค และตอบเฉพาะข้อความเรื่องเล่า';
+  const userPrompt = `คีย์เวิร์ด: """${anonymizedKeywords.trim().slice(0, 600)}"""`;
+
+  let session: DeviceAiSession | null = null;
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 14000);
+
+  try {
+    const modern = getModernLanguageModel();
+    if (modern?.create) {
+      session = await modern.create({
+        initialPrompts: [{ role: 'system', content: systemInstruction }],
+      });
+    } else {
+      const legacy = getLegacyWindowAi();
+      if (legacy?.create) {
+        session = await legacy.create({ systemPrompt: systemInstruction });
+      }
+    }
+
+    if (!session) return null;
+    const raw = await session.prompt(userPrompt, { signal: controller.signal });
+    const cleaned = raw.trim().slice(0, 800);
+    return cleaned || null;
+  } catch {
+    return null;
+  } finally {
+    window.clearTimeout(timeoutId);
+    try {
+      session?.destroy?.();
+    } catch {
+      // ignore
+    }
+  }
 }
 
 export async function reflectWithDeviceGemini(

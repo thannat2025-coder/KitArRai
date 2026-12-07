@@ -9,6 +9,7 @@ import {
   Save,
 } from 'lucide-react';
 import type {
+  AiProcessingMode,
   BroadEmotionalNeed,
   CbtReflectionResult,
   ConsentSettings,
@@ -36,7 +37,9 @@ import { detectLocalCognitiveBiases, COGNITIVE_BIAS_PRESETS } from './lib/cognit
 import {
   authorizeAndWarmupDeviceGemini,
   composeVisualWithDeviceGemini,
+  getDeviceGeminiStatus,
   reflectWithDeviceGemini,
+  type DeviceGeminiAvailability,
 } from './lib/deviceGemini';
 import { evaluateLlmOutputSafety, runSafetyGateWithTimeout } from './lib/safetyGate';
 import { getTrialHeaders } from './lib/trialClient';
@@ -96,9 +99,12 @@ export default function App() {
   const [history, setHistory] = useState<StoredReflectionEntry[]>([]);
   const [stats, setStats] = useState<LocalPrivacyStats>(() => loadLocalPrivacyStats());
   const [quota, setQuota] = useState<QuotaStatus | null>(null);
+  const [deviceGeminiStatus, setDeviceGeminiStatus] =
+    useState<DeviceGeminiAvailability>('unsupported');
 
   useEffect(() => {
     loadEncryptedHistory().then(setHistory);
+    getDeviceGeminiStatus().then(setDeviceGeminiStatus);
     fetch('/api/config/status', {
       credentials: 'include',
       headers: getTrialHeaders(),
@@ -109,6 +115,34 @@ export default function App() {
         // Offline fallback
       });
   }, []);
+
+  const aiMode: AiProcessingMode = useMemo(() => {
+    if (consent?.aiMode) return consent.aiMode;
+    if (consent?.consentDeviceGemini && !consent?.consentCloudAnonymizedCbt) {
+      return 'own_device';
+    }
+    if (consent && !consent.consentCloudAnonymizedCbt) {
+      return 'manual_diary';
+    }
+    return 'developer_trial';
+  }, [consent]);
+
+  const handleChangeAiMode = (nextMode: AiProcessingMode) => {
+    if (!consent) return;
+    setApiError(null);
+    setVisualError(null);
+    const updated: ConsentSettings = {
+      ...consent,
+      aiMode: nextMode,
+      consentCloudAnonymizedCbt: nextMode === 'developer_trial',
+      consentDeviceGemini: nextMode === 'own_device',
+    };
+    saveConsentSettings(updated);
+    setConsent(updated);
+    if (nextMode === 'own_device') {
+      void authorizeAndWarmupDeviceGemini().then(setDeviceGeminiStatus);
+    }
+  };
 
   const effectiveCustomMaskedWords = customMaskedWords;
 
@@ -269,9 +303,15 @@ export default function App() {
       setPipelineStep('result');
     };
 
+    if (aiMode === 'manual_diary') {
+      handleUseLocalOnlyTemplate(effectiveRaw);
+      setIsAnalyzing(false);
+      return;
+    }
+
     try {
-      // 1. Prefer Gemini built directly into the user's device when permitted & available
-      if (consent?.consentDeviceGemini !== false) {
+      // 1. User's own on-device Gemini mode (zero developer server tokens)
+      if (aiMode === 'own_device') {
         const deviceReflection = await reflectWithDeviceGemini(
           effectiveDeid.anonymizedText,
           mode
@@ -280,17 +320,13 @@ export default function App() {
           applyReflectionResult(deviceReflection);
           return;
         }
+        setApiError(
+          'เบราว์เซอร์หรืออุปกรณ์นี้ยังไม่รองรับ AI บนอุปกรณ์ คุณสามารถเลือก “ทดลองใช้ 1 ครั้ง (AI ของนักพัฒนา)” หรือ “กรอก Diary เอง (ฟรีไม่จำกัด)” ได้ทันที'
+        );
+        return;
       }
 
-      // 2. Auto-enable Free Cloud AI when user explicitly triggers AI reflection
-      if (!consent?.consentCloudAnonymizedCbt && consent) {
-        handleUpdateConsent({
-          ...consent,
-          consentCloudAnonymizedCbt: true,
-        });
-      }
-
-      // 3. Server-side Free Gemini API call (token-saving 1-shot story + 5-Part CBT)
+      // 2. Developer 1-time free trial via server-side Gemini API (token-saving 1-shot story + 5-Part CBT)
       const resp = await fetch('/api/cbt/reflect', {
         method: 'POST',
         credentials: 'include',
@@ -364,8 +400,14 @@ export default function App() {
         customMaskedWords: effectiveCustomMaskedWords,
       }).anonymizedText || 'กำลังต้องการพื้นที่สงบและกำลังใจ';
 
+    if (aiMode === 'manual_diary') {
+      setVisualError('กำลังใช้งานโหมดไม่ใช้ AI สามารถกด “เปลี่ยนฉาก” บนเครื่องได้ฟรีไม่จำกัด');
+      setIsRegeneratingVisual(false);
+      return;
+    }
+
     try {
-      if (consent?.consentDeviceGemini !== false) {
+      if (aiMode === 'own_device') {
         const deviceTheme = await composeVisualWithDeviceGemini(
           safeSourceText,
           editedCbtResult.broad_emotional_need
@@ -376,13 +418,8 @@ export default function App() {
           );
           return;
         }
-      }
-
-      if (!consent?.consentCloudAnonymizedCbt && consent) {
-        handleUpdateConsent({
-          ...consent,
-          consentCloudAnonymizedCbt: true,
-        });
+        setVisualError('อุปกรณ์นี้ยังไม่รองรับ AI บนอุปกรณ์ สามารถกด “เปลี่ยนฉาก” บนเครื่องได้ฟรีไม่จำกัด');
+        return;
       }
 
       const resp = await fetch('/api/visual/compose', {
@@ -786,16 +823,9 @@ export default function App() {
                     savedEntriesCount={history.length}
                     homeResetKey={homeResetKey}
                     startAtHome={preferHomeScreen}
-                    onToggleAiEnabled={(enabled) => {
-                      handleUpdateConsent({
-                        ...consent,
-                        consentCloudAnonymizedCbt: enabled,
-                        consentDeviceGemini: enabled,
-                      });
-                      if (enabled) {
-                        void authorizeAndWarmupDeviceGemini();
-                      }
-                    }}
+                    aiMode={aiMode}
+                    onChangeAiMode={handleChangeAiMode}
+                    deviceGeminiStatus={deviceGeminiStatus}
                   />
                 )}
 
@@ -821,12 +851,16 @@ export default function App() {
                       visualError={visualError}
                       onRegenerateVisual={handleRegenerateVisual}
                       aiTrialsRemaining={
-                        quota
-                          ? Math.max(
-                              0,
-                              (quota.aiTrialLimit ?? 2) - (quota.aiTrialUsed ?? 0)
-                            )
-                          : 2
+                        aiMode === 'developer_trial'
+                          ? quota
+                            ? Math.max(
+                                0,
+                                (quota.aiTrialLimit ?? 1) - (quota.aiTrialUsed ?? 0)
+                              )
+                            : 1
+                          : aiMode === 'own_device' && deviceGeminiStatus === 'ready'
+                            ? 1
+                            : 0
                       }
                       belowDiagramExtra={
                         <SafePlaceSection
@@ -1021,6 +1055,9 @@ export default function App() {
           <WhatWeStoreView
             consent={consent}
             onUpdateConsent={handleUpdateConsent}
+            aiMode={aiMode}
+            onChangeAiMode={handleChangeAiMode}
+            deviceGeminiStatus={deviceGeminiStatus}
             stats={stats}
             quota={quota}
             onWipeAllData={handleWipeAllData}

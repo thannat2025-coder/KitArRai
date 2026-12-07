@@ -13,16 +13,24 @@ import {
   Trash2,
   UserCheck,
 } from 'lucide-react';
-import type { ConsentSettings, LocalPrivacyStats, QuotaStatus } from '../types/cbt';
+import type {
+  AiProcessingMode,
+  ConsentSettings,
+  LocalPrivacyStats,
+  QuotaStatus,
+} from '../types/cbt';
 import { getLocalStorageInspection } from '../lib/cryptoStorage';
 import type { GoogleUserSummary } from '../lib/googleAuth';
-import { authorizeAndWarmupDeviceGemini } from '../lib/deviceGemini';
+import type { DeviceGeminiAvailability } from '../lib/deviceGemini';
 import { GoogleSignInButton } from './GoogleSignInButton';
 import { PWAInstallButton } from './PWAControls';
 
 interface WhatWeStoreViewProps {
   consent: ConsentSettings;
   onUpdateConsent: (next: ConsentSettings) => void;
+  aiMode?: AiProcessingMode;
+  onChangeAiMode?: (mode: AiProcessingMode) => void;
+  deviceGeminiStatus?: DeviceGeminiAvailability;
   stats: LocalPrivacyStats;
   quota: QuotaStatus | null;
   onWipeAllData: () => Promise<void>;
@@ -111,9 +119,9 @@ const SETTINGS_GUIDE: {
   detail: string;
 }[] = [
   {
-    title: 'ทดลอง AI ฟรี 2 ครั้ง / ทำบนเครื่องไม่จำกัด',
+    title: 'เลือกได้ 3 โหมด: ทดลอง AI 1 ครั้ง / AI บนอุปกรณ์ / กรอก Diary เอง',
     detail:
-      'ทดลองให้ AI ช่วยร่างเรื่องเล่าและเรียบเรียงเป็นบันทึก 5 ส่วนได้ฟรีคนละ 2 ครั้ง (แบบประหยัด Token) หลังจากนั้นยังใช้ “ทำบนเครื่องเอง” หรือ “กรอก Diary เอง” ได้ฟรีไม่จำกัด',
+      'ทดลองใช้ AI ของนักพัฒนาได้ฟรีคนละ 1 ครั้ง (แบบประหยัด Token) หรือเลือกใช้ AI บนอุปกรณ์ของคุณเอง รวมถึงกรอก Diary เองและทำบนเครื่องได้ฟรีไม่จำกัด',
   },
   {
     title: 'เก็บบันทึกเข้ารหัสบนเครื่องนี้',
@@ -135,6 +143,9 @@ const SETTINGS_GUIDE: {
 export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
   consent,
   onUpdateConsent,
+  aiMode = 'developer_trial',
+  onChangeAiMode,
+  deviceGeminiStatus = 'unsupported',
   stats,
   quota,
   onWipeAllData,
@@ -372,9 +383,9 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
                     <strong>Cloud:</strong> ไม่นำข้อมูลฝึกโมเดล · {quota?.regionNotice ?? 'asia-southeast1'}
                   </li>
                   <li className="tabular-nums">
-                    <strong>ทดลอง AI ช่วยเล่า & เรียบเรียง:</strong>{' '}
+                    <strong>ทดลอง AI ของนักพัฒนา:</strong>{' '}
                     {quota?.aiTrialUsed ?? quota?.cloudLlmUsedToday ?? 0}/
-                    {quota?.aiTrialLimit ?? quota?.cloudLlmDailyLimit ?? 2} ครั้งต่อผู้ใช้
+                    {quota?.aiTrialLimit ?? quota?.cloudLlmDailyLimit ?? 1} ครั้งต่อผู้ใช้
                   </li>
                   <li className="tabular-nums">
                     <strong>ถอดความเสียง:</strong> {quota?.cloudSttUsedToday ?? 0}/{quota?.cloudSttDailyLimit ?? 5} ครั้ง/วัน
@@ -392,33 +403,47 @@ export const WhatWeStoreView: React.FC<WhatWeStoreViewProps> = ({
             <div className="mt-4 space-y-2.5 text-sm">
               {!isGuestMode && (
                 <>
-                  <label className="flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-[#EAEEF8] p-3.5">
-                    <span className="text-[#334155]">ใช้ AI ช่วยเรียบเรียงหลังซ่อนตัวตนแล้ว</span>
-                    <input
-                      type="checkbox"
-                      checked={consent.consentCloudAnonymizedCbt}
-                      onChange={(e) =>
-                        onUpdateConsent({ ...consent, consentCloudAnonymizedCbt: e.target.checked })
-                      }
-                      className="h-4 w-4 accent-[#4F46E5]"
-                    />
-                  </label>
-
-                  <label className="flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-[#EAEEF8] p-3.5">
-                    <span className="text-[#334155]">อนุญาตใช้ Gemini ของบัญชีและอุปกรณ์นี้</span>
-                    <input
-                      type="checkbox"
-                      checked={consent.consentDeviceGemini !== false}
-                      onChange={(e) => {
-                        const nextAllowed = e.target.checked;
-                        onUpdateConsent({ ...consent, consentDeviceGemini: nextAllowed });
-                        if (nextAllowed) {
-                          void authorizeAndWarmupDeviceGemini();
-                        }
-                      }}
-                      className="h-4 w-4 accent-[#4F46E5]"
-                    />
-                  </label>
+                  <div className="space-y-2 rounded-2xl border border-[#EAEEF8] p-3.5">
+                    <div className="text-xs font-semibold text-[#171D2E]">
+                      โหมดช่วยเรียบเรียงและบันทึก Diary
+                    </div>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                      {[
+                        {
+                          key: 'developer_trial' as const,
+                          title: 'ทดลองใช้ 1 ครั้ง (AI นักพัฒนา)',
+                          sub: 'ทดลองช่วยเล่า & แยก 5 ส่วนฟรี 1 ครั้ง',
+                        },
+                        {
+                          key: 'own_device' as const,
+                          title: 'AI บนอุปกรณ์ของคุณ',
+                          sub:
+                            deviceGeminiStatus === 'ready'
+                              ? 'พร้อมใช้งานบนอุปกรณ์นี้'
+                              : 'ใช้ AI บนเบราว์เซอร์ที่รองรับ',
+                        },
+                        {
+                          key: 'manual_diary' as const,
+                          title: 'กรอก Diary เอง (ฟรีไม่จำกัด)',
+                          sub: 'ไม่ใช้ AI จัดบนเครื่องหรือกรอกเอง',
+                        },
+                      ].map((item) => (
+                        <button
+                          key={item.key}
+                          type="button"
+                          onClick={() => onChangeAiMode?.(item.key)}
+                          className={`rounded-xl border p-2.5 text-left transition-colors ${
+                            aiMode === item.key
+                              ? 'border-[#4F46E5] bg-[#EEF2FF] text-[#312E81]'
+                              : 'border-[#E4E8F2] bg-[#F8F9FE] text-[#334155] hover:border-[#C7D2FE]'
+                          }`}
+                        >
+                          <div className="text-xs font-bold">{item.title}</div>
+                          <div className="mt-0.5 text-[11px] text-[#4E5A78]">{item.sub}</div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </>
               )}
 

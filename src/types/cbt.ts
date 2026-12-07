@@ -28,8 +28,11 @@ export interface SafetyGateResult {
   guidanceMessage: string;
 }
 
+export type AiProcessingMode = 'developer_trial' | 'own_device' | 'manual_diary';
+
 export interface ConsentSettings {
   ageConfirmed18Plus: boolean;
+  aiMode?: AiProcessingMode;
   consentCloudAnonymizedCbt: boolean;
   consentDeviceGemini?: boolean;
   consentLocalEncryptedHistory: boolean;

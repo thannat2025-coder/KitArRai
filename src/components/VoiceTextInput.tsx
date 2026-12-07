@@ -21,10 +21,11 @@ import {
   ChevronUp,
   Home,
 } from 'lucide-react';
-import type { DeidResult, QuotaStatus, SafetyGateResult } from '../types/cbt';
+import type { AiProcessingMode, DeidResult, QuotaStatus, SafetyGateResult } from '../types/cbt';
 import { runSafetyGateWithTimeout } from '../lib/safetyGate';
 import { deidentifyThaiText, ENTITY_TYPE_LABELS_TH } from '../lib/deidentify';
 import { COGNITIVE_BIAS_PRESETS } from '../lib/cognitiveBiases';
+import { draftStoryWithDeviceGemini, type DeviceGeminiAvailability } from '../lib/deviceGemini';
 import { getTrialHeaders } from '../lib/trialClient';
 
 interface SpeechRecognitionEventLike {
@@ -97,7 +98,9 @@ interface VoiceTextInputProps {
   savedEntriesCount?: number;
   homeResetKey?: number;
   startAtHome?: boolean;
-  onToggleAiEnabled?: (enabled: boolean) => void;
+  aiMode?: AiProcessingMode;
+  onChangeAiMode?: (mode: AiProcessingMode) => void;
+  deviceGeminiStatus?: DeviceGeminiAvailability;
 }
 
 const STORY_STARTER_CHIPS: string[] = [
@@ -153,7 +156,9 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
   savedEntriesCount = 0,
   homeResetKey = 0,
   startAtHome = false,
-  onToggleAiEnabled,
+  aiMode = 'developer_trial',
+  onChangeAiMode,
+  deviceGeminiStatus = 'unsupported',
 }) => {
   // First-screen choice: null shows the 3 clear entry choices; if returning with existing draft, default to appropriate mode
   const [selectedMode, setSelectedMode] = useState<StoryInputMode | null>(() => {
@@ -184,7 +189,7 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
   const [isDraftingStory, setIsDraftingStory] = useState(false);
   const [storyDraftError, setStoryDraftError] = useState<string | null>(null);
 
-  const aiTrialLimit = quota?.aiTrialLimit ?? quota?.cloudLlmDailyLimit ?? 2;
+  const aiTrialLimit = quota?.aiTrialLimit ?? quota?.cloudLlmDailyLimit ?? 1;
   const aiTrialUsed = quota?.aiTrialUsed ?? quota?.cloudLlmUsedToday ?? 0;
   const aiTrialsRemaining = Math.max(0, aiTrialLimit - aiTrialUsed);
 
@@ -662,6 +667,19 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
         customMaskedWords: effectiveCustomMaskedWords,
       }).anonymizedText;
 
+      if (aiMode === 'own_device') {
+        const deviceStory = await draftStoryWithDeviceGemini(anonymizedKeywords);
+        if (!deviceStory) {
+          setStoryDraftError(
+            'อุปกรณ์นี้ยังไม่รองรับ AI บนอุปกรณ์ กรุณาเลือก “ทดลองใช้ 1 ครั้ง (AI นักพัฒนา)” หรือพิมพ์เล่าแล้วจัดบนเครื่องเอง'
+          );
+          return;
+        }
+        onTextChange(deviceStory);
+        onInputMethodChange('text');
+        return;
+      }
+
       const resp = await fetch('/api/story/generate', {
         method: 'POST',
         credentials: 'include',
@@ -700,7 +718,9 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
       setGuidedStep(1);
     }
     if (nextMode === 'typing') {
-      setTypingSubMode(preferredTypingSubMode ?? (canUseCloud ? 'free' : 'direct_tr'));
+      setTypingSubMode(
+        preferredTypingSubMode ?? (aiMode === 'manual_diary' || !canUseCloud ? 'direct_tr' : 'free')
+      );
     }
     setSelectedMode(nextMode);
   };
@@ -1120,55 +1140,87 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
                 </div>
               </div>
 
-              {/* Free AI Mode Trial Status & Manual Diary Shortcut */}
-              <div className="flex flex-col gap-2.5 rounded-2xl border border-[#E4E8F2] bg-white/95 p-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#171D2E]">
-                    <Sparkles
-                      className={`h-3.5 w-3.5 shrink-0 ${
-                        aiTrialsRemaining > 0 && canUseCloud ? 'text-[#4F46E5]' : 'text-[#64748B]'
-                      }`}
-                    />
-                    <span className="tabular-nums">
-                      {aiTrialsRemaining > 0
-                        ? `AI ช่วยเล่า & เรียบเรียง (ทดลองฟรีเหลือ ${aiTrialsRemaining}/${aiTrialLimit} ครั้ง)`
-                        : `ใช้สิทธิ์ทดลอง AI ครบ ${aiTrialLimit}/${aiTrialLimit} ครั้งแล้ว`}
+              {/* 3 Clear Usage Modes: Developer 1x Trial, Own Device AI, Manual Diary Unlimited */}
+              <div className="space-y-2 rounded-2xl border border-[#E4E8F2] bg-white/95 p-3">
+                <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-[#4E5A78]">
+                  <span>เลือกโหมดใช้งาน</span>
+                  {aiMode === 'own_device' && (
+                    <span
+                      className={
+                        deviceGeminiStatus === 'ready' ? 'text-[#0F766E]' : 'text-[#D97706]'
+                      }
+                    >
+                      {deviceGeminiStatus === 'ready'
+                        ? 'AI บนอุปกรณ์พร้อมใช้'
+                        : deviceGeminiStatus === 'downloadable' ||
+                            deviceGeminiStatus === 'downloading'
+                          ? 'กำลังเตรียม AI บนอุปกรณ์'
+                          : 'เบราว์เซอร์นี้ยังไม่รองรับ AI บนอุปกรณ์'}
                     </span>
-                  </div>
-                  <p className="mt-0.5 text-[11px] text-[#4E5A78]">
-                    {aiTrialsRemaining > 0
-                      ? 'รุ่นประหยัด Token · หรือใช้ “กรอก Diary เอง / ทำบนเครื่อง” ได้ฟรีไม่จำกัด'
-                      : 'ยังใช้ “กรอก Diary เอง” และ “ทำบนเครื่องเอง” บันทึกได้ฟรีไม่จำกัด'}
-                  </p>
+                  )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  {onToggleAiEnabled && aiTrialsRemaining > 0 && (
-                    <button
-                      type="button"
-                      aria-pressed={canUseCloud}
-                      onClick={() => onToggleAiEnabled(!canUseCloud)}
-                      className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                        canUseCloud
-                          ? 'border border-[#C7D2FE] bg-[#EEF2FF] text-[#4F46E5] hover:bg-[#E0E7FF]'
-                          : 'bg-gradient-to-r from-[#4F46E5] to-[#6366F1] text-white shadow-2xs hover:opacity-95'
-                      }`}
-                    >
-                      {canUseCloud ? (
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                      ) : (
-                        <Sparkles className="h-3.5 w-3.5" />
-                      )}
-                      <span>{canUseCloud ? 'AI ฟรีเปิดอยู่' : 'เปิดใช้ระบบ AI ฟรี'}</span>
-                    </button>
-                  )}
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                   <button
                     type="button"
-                    onClick={() => handleSwitchMode('typing', 'direct_tr')}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#99F6E4] bg-[#F0FDFA] px-3.5 py-1.5 text-xs font-semibold text-[#0F766E] hover:bg-[#CCFBF1]"
+                    aria-pressed={aiMode === 'developer_trial'}
+                    onClick={() => onChangeAiMode?.('developer_trial')}
+                    className={`flex min-h-[54px] flex-col items-start justify-center rounded-xl border px-3 py-2 text-left transition-colors ${
+                      aiMode === 'developer_trial'
+                        ? 'border-[#4F46E5] bg-[#EEF2FF] text-[#312E81]'
+                        : 'border-[#E4E8F2] bg-[#F8F9FE] text-[#334155] hover:border-[#C7D2FE]'
+                    }`}
                   >
-                    <ClipboardPenLine className="h-3.5 w-3.5" />
-                    <span>กรอก Diary เอง</span>
+                    <span className="flex items-center gap-1.5 text-xs font-bold tabular-nums">
+                      <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#4F46E5]" />
+                      {aiTrialsRemaining > 0
+                        ? `ทดลอง AI นักพัฒนา (${aiTrialsRemaining}/${aiTrialLimit})`
+                        : `ทดลอง AI ครบสิทธิ์ (0/${aiTrialLimit})`}
+                    </span>
+                    <span className="mt-0.5 text-[11px] text-[#4E5A78]">
+                      ทดลองใช้ฟรี 1 ครั้ง
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    aria-pressed={aiMode === 'own_device'}
+                    onClick={() => onChangeAiMode?.('own_device')}
+                    className={`flex min-h-[54px] flex-col items-start justify-center rounded-xl border px-3 py-2 text-left transition-colors ${
+                      aiMode === 'own_device'
+                        ? 'border-[#6366F1] bg-[#EEF2FF] text-[#312E81]'
+                        : 'border-[#E4E8F2] bg-[#F8F9FE] text-[#334155] hover:border-[#C7D2FE]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-1.5 text-xs font-bold">
+                      <Cpu className="h-3.5 w-3.5 shrink-0 text-[#6366F1]" />
+                      AI บนอุปกรณ์ของคุณ
+                    </span>
+                    <span className="mt-0.5 text-[11px] text-[#4E5A78]">
+                      ใช้ AI เครื่องตัวเอง ไม่จำกัด
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    aria-pressed={aiMode === 'manual_diary'}
+                    onClick={() => {
+                      onChangeAiMode?.('manual_diary');
+                      handleSwitchMode('typing', 'direct_tr');
+                    }}
+                    className={`flex min-h-[54px] flex-col items-start justify-center rounded-xl border px-3 py-2 text-left transition-colors ${
+                      aiMode === 'manual_diary'
+                        ? 'border-[#0D9488] bg-[#F0FDFA] text-[#115E59]'
+                        : 'border-[#99F6E4] bg-[#F0FDFA]/70 text-[#0F766E] hover:bg-[#CCFBF1]/60'
+                    }`}
+                  >
+                    <span className="flex items-center gap-1.5 text-xs font-bold">
+                      <ClipboardPenLine className="h-3.5 w-3.5 shrink-0 text-[#0D9488]" />
+                      กรอก Diary เอง
+                    </span>
+                    <span className="mt-0.5 text-[11px] text-[#0F766E]">
+                      ฟรีไม่จำกัด ไม่ใช้ AI
+                    </span>
                   </button>
                 </div>
               </div>
@@ -1540,38 +1592,61 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
                 </button>
               ) : (
                 <>
-                  <button
-                    type="button"
-                    disabled={assembledGuidedText.trim().length < 3 || isAnalyzing}
-                    onClick={() => handleGuidedSubmitNow(true)}
-                    className={`inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-50 sm:w-auto ${
-                      aiTrialsRemaining === 0
-                        ? 'bg-[#0D9488] text-white shadow-sm hover:bg-[#0F766E]'
-                        : 'border border-[#E4E8F2] bg-white text-[#334155] hover:bg-[#F6F7FB]'
-                    }`}
-                  >
-                    <Cpu className={`h-4 w-4 ${aiTrialsRemaining === 0 ? 'text-white' : 'text-[#0D9488]'}`} />
-                    ทำบนเครื่องเอง (ไม่จำกัด)
-                  </button>
-                  <button
-                    type="button"
-                    disabled={
-                      assembledGuidedText.trim().length < 3 ||
-                      isAnalyzing ||
-                      aiTrialsRemaining === 0
-                    }
-                    onClick={() => handleGuidedSubmitNow(false)}
-                    className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#4F46E5] to-[#7C3AED] px-6 py-3 text-sm font-bold text-white shadow-md transition-all hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto tabular-nums"
-                  >
-                    <Sparkles className="h-4 w-4" />
-                    <span>
-                      {isAnalyzing
-                        ? 'กำลังเรียบเรียง...'
-                        : aiTrialsRemaining > 0
-                          ? `ให้ AI เล่า & เรียบเรียง (${aiTrialsRemaining}/${aiTrialLimit}) →`
-                          : `ครบสิทธิ์ทดลอง AI (0/${aiTrialLimit})`}
-                    </span>
-                  </button>
+                  {aiMode !== 'manual_diary' && (
+                    <button
+                      type="button"
+                      disabled={assembledGuidedText.trim().length < 3 || isAnalyzing}
+                      onClick={() => handleGuidedSubmitNow(true)}
+                      className={`inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-50 sm:w-auto ${
+                        aiMode === 'developer_trial' && aiTrialsRemaining === 0
+                          ? 'bg-[#0D9488] text-white shadow-sm hover:bg-[#0F766E]'
+                          : 'border border-[#E4E8F2] bg-white text-[#334155] hover:bg-[#F6F7FB]'
+                      }`}
+                    >
+                      <Cpu
+                        className={`h-4 w-4 ${
+                          aiMode === 'developer_trial' && aiTrialsRemaining === 0
+                            ? 'text-white'
+                            : 'text-[#0D9488]'
+                        }`}
+                      />
+                      ทำบนเครื่องเอง (ฟรีไม่จำกัด)
+                    </button>
+                  )}
+
+                  {aiMode === 'manual_diary' ? (
+                    <button
+                      type="button"
+                      disabled={assembledGuidedText.trim().length < 3 || isAnalyzing}
+                      onClick={() => handleGuidedSubmitNow(true)}
+                      className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-[#0D9488] px-6 py-3 text-sm font-bold text-white shadow-md hover:bg-[#0F766E] disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto"
+                    >
+                      <ClipboardPenLine className="h-4 w-4" />
+                      <span>จัดโครงสร้างบนเครื่อง & บันทึก Diary →</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={
+                        assembledGuidedText.trim().length < 3 ||
+                        isAnalyzing ||
+                        (aiMode === 'developer_trial' && aiTrialsRemaining === 0)
+                      }
+                      onClick={() => handleGuidedSubmitNow(false)}
+                      className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#4F46E5] to-[#7C3AED] px-6 py-3 text-sm font-bold text-white shadow-md transition-all hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto tabular-nums"
+                    >
+                      <Sparkles className="h-4 w-4" />
+                      <span>
+                        {isAnalyzing
+                          ? 'กำลังเรียบเรียง...'
+                          : aiMode === 'own_device'
+                            ? 'ให้ AI บนอุปกรณ์เรียบเรียง →'
+                            : aiTrialsRemaining > 0
+                              ? `ทดลอง AI นักพัฒนา (${aiTrialsRemaining}/${aiTrialLimit}) →`
+                              : `ครบสิทธิ์ทดลอง AI (0/${aiTrialLimit})`}
+                      </span>
+                    </button>
+                  )}
                 </>
               )}
             </div>
@@ -1770,26 +1845,30 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
                 })}
               </div>
 
-              <button
-                type="button"
-                disabled={
-                  aiTrialsRemaining === 0 ||
-                  isDraftingStory ||
-                  isAnalyzing ||
-                  (text.trim().length < 3 && selectedTopics.length === 0)
-                }
-                onClick={handleGenerateAiStoryDraft}
-                className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-xl border border-[#C7D2FE] bg-[#EEF2FF] px-3 py-1 text-xs font-semibold text-[#4F46E5] transition-colors hover:bg-[#E0E7FF] disabled:cursor-not-allowed disabled:opacity-45 tabular-nums"
-              >
-                <Sparkles className={`h-3.5 w-3.5 ${isDraftingStory ? 'animate-spin' : ''}`} />
-                <span>
-                  {isDraftingStory
-                    ? 'กำลังร่างเรื่อง...'
-                    : aiTrialsRemaining > 0
-                      ? `AI ร่างเรื่องเล่า (${aiTrialsRemaining}/${aiTrialLimit})`
-                      : `ครบสิทธิ์ AI (0/${aiTrialLimit})`}
-                </span>
-              </button>
+              {aiMode !== 'manual_diary' && (
+                <button
+                  type="button"
+                  disabled={
+                    (aiMode === 'developer_trial' && aiTrialsRemaining === 0) ||
+                    isDraftingStory ||
+                    isAnalyzing ||
+                    (text.trim().length < 3 && selectedTopics.length === 0)
+                  }
+                  onClick={handleGenerateAiStoryDraft}
+                  className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-xl border border-[#C7D2FE] bg-[#EEF2FF] px-3 py-1 text-xs font-semibold text-[#4F46E5] transition-colors hover:bg-[#E0E7FF] disabled:cursor-not-allowed disabled:opacity-45 tabular-nums"
+                >
+                  <Sparkles className={`h-3.5 w-3.5 ${isDraftingStory ? 'animate-spin' : ''}`} />
+                  <span>
+                    {isDraftingStory
+                      ? 'กำลังร่างเรื่อง...'
+                      : aiMode === 'own_device'
+                        ? 'AI บนอุปกรณ์ร่างเรื่อง'
+                        : aiTrialsRemaining > 0
+                          ? `ทดลอง AI ร่างเรื่อง (${aiTrialsRemaining}/${aiTrialLimit})`
+                          : `ครบสิทธิ์ทดลอง (0/${aiTrialLimit})`}
+                  </span>
+                </button>
+              )}
             </div>
 
             {storyDraftError && (
@@ -1899,53 +1978,88 @@ export const VoiceTextInput: React.FC<VoiceTextInputProps> = ({
 
           {/* Primary Action Bar */}
           <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:items-center sm:justify-end">
-            <button
-              type="button"
-              disabled={text.trim().length < 3 || isAnalyzing || isDraftingStory}
-              onClick={() => {
-                stopAllMic();
-                onUseLocalOnlyTemplate();
-              }}
-              className={`inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto ${
-                aiTrialsRemaining === 0
-                  ? 'bg-[#0D9488] text-white shadow-sm hover:bg-[#0F766E]'
-                  : 'border border-[#E4E8F2] bg-white text-[#334155] hover:bg-[#F6F7FB]'
-              }`}
-            >
-              <Cpu className={`h-4 w-4 ${aiTrialsRemaining === 0 ? 'text-white' : 'text-[#0D9488]'}`} />
-              ทำบนเครื่องเอง (ฟรีไม่จำกัด)
-            </button>
+            {aiMode === 'manual_diary' ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setTypingSubMode('direct_tr')}
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#99F6E4] bg-[#F0FDFA] px-4 py-2 text-xs font-semibold text-[#0F766E] hover:bg-[#CCFBF1] sm:w-auto"
+                >
+                  <ClipboardPenLine className="h-4 w-4" />
+                  กรอกแบบฟอร์ม Diary เอง
+                </button>
+                <button
+                  type="button"
+                  disabled={text.trim().length < 3 || isAnalyzing || isDraftingStory}
+                  onClick={() => {
+                    stopAllMic();
+                    onUseLocalOnlyTemplate();
+                  }}
+                  className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-[#0D9488] px-6 py-3 text-sm font-bold text-white shadow-md hover:bg-[#0F766E] disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto"
+                >
+                  <Cpu className="h-4 w-4" />
+                  <span>จัดโครงสร้างบนเครื่อง & บันทึก Diary →</span>
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  disabled={text.trim().length < 3 || isAnalyzing || isDraftingStory}
+                  onClick={() => {
+                    stopAllMic();
+                    onUseLocalOnlyTemplate();
+                  }}
+                  className={`inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto ${
+                    aiMode === 'developer_trial' && aiTrialsRemaining === 0
+                      ? 'bg-[#0D9488] text-white shadow-sm hover:bg-[#0F766E]'
+                      : 'border border-[#E4E8F2] bg-white text-[#334155] hover:bg-[#F6F7FB]'
+                  }`}
+                >
+                  <Cpu
+                    className={`h-4 w-4 ${
+                      aiMode === 'developer_trial' && aiTrialsRemaining === 0
+                        ? 'text-white'
+                        : 'text-[#0D9488]'
+                    }`}
+                  />
+                  ทำบนเครื่องเอง (ฟรีไม่จำกัด)
+                </button>
 
-            <button
-              type="button"
-              disabled={
-                (text.trim().length < 3 && selectedTopics.length === 0) ||
-                isAnalyzing ||
-                isDraftingStory ||
-                aiTrialsRemaining === 0
-              }
-              onClick={() => {
-                stopAllMic();
-                const effectiveInput =
-                  text.trim().length >= 3
-                    ? text
-                    : selectedTopics.join(', ');
-                if (text.trim().length < 3 && selectedTopics.length > 0) {
-                  onTextChange(effectiveInput);
-                }
-                onAutoReflectSubmit(effectiveInput);
-              }}
-              className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#4F46E5] to-[#7C3AED] px-6 py-3 text-sm font-bold text-white shadow-md transition-all hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto tabular-nums"
-            >
-              <Sparkles className="h-4 w-4" />
-              <span>
-                {isAnalyzing
-                  ? 'กำลังเล่า & เรียบเรียง...'
-                  : aiTrialsRemaining > 0
-                    ? `ให้ AI เล่า & เรียบเรียง (${aiTrialsRemaining}/${aiTrialLimit}) →`
-                    : `ครบสิทธิ์ทดลอง AI (0/${aiTrialLimit})`}
-              </span>
-            </button>
+                <button
+                  type="button"
+                  disabled={
+                    (text.trim().length < 3 && selectedTopics.length === 0) ||
+                    isAnalyzing ||
+                    isDraftingStory ||
+                    (aiMode === 'developer_trial' && aiTrialsRemaining === 0)
+                  }
+                  onClick={() => {
+                    stopAllMic();
+                    const effectiveInput =
+                      text.trim().length >= 3
+                        ? text
+                        : selectedTopics.join(', ');
+                    if (text.trim().length < 3 && selectedTopics.length > 0) {
+                      onTextChange(effectiveInput);
+                    }
+                    onAutoReflectSubmit(effectiveInput);
+                  }}
+                  className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#4F46E5] to-[#7C3AED] px-6 py-3 text-sm font-bold text-white shadow-md transition-all hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto tabular-nums"
+                >
+                  <Sparkles className="h-4 w-4" />
+                  <span>
+                    {isAnalyzing
+                      ? 'กำลังเล่า & เรียบเรียง...'
+                      : aiMode === 'own_device'
+                        ? 'ให้ AI บนอุปกรณ์เรียบเรียง →'
+                        : aiTrialsRemaining > 0
+                          ? `ทดลอง AI นักพัฒนา (${aiTrialsRemaining}/${aiTrialLimit}) →`
+                          : `ครบสิทธิ์ทดลอง AI (0/${aiTrialLimit})`}
+                  </span>
+                </button>
+              </>
+            )}
           </div>
         </div>
       )}

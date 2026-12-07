@@ -126,7 +126,7 @@ export const CbtCycleSvg: React.FC<CbtCycleSvgProps> = ({
   isRegeneratingVisual = false,
   visualError = null,
   onRegenerateVisual,
-  aiTrialsRemaining = 2,
+  aiTrialsRemaining = 1,
   belowDiagramExtra,
   rightEditorActions,
   rightSidebarExtra,

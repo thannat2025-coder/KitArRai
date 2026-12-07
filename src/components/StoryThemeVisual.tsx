@@ -694,7 +694,7 @@ export const StoryThemeVisual: React.FC<{
   isRegenerating = false,
   visualError = null,
   onRegenerateVisual,
-  aiTrialsRemaining = 2,
+  aiTrialsRemaining = 1,
 }) => {
   const [imgError, setImgError] = useState(false);
   const [viewMode, setViewMode] = useState<'ai_scene' | 'photo'>('ai_scene');

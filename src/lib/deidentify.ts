@@ -47,6 +47,8 @@ const THAI_NON_NAME_STOPWORDS = new Set([
   'แผนก', 'ฝ่าย', 'บริษัท', 'โรงเรียน', 'มหาวิทยาลัย', 'คณะ', 'โรงพยาบาล', 'คลินิก',
   'บ้าน', 'ห้อง', 'คอนโด', 'หมู่บ้าน', 'หอพัก', 'ร้าน', 'ห้าง', 'ธนาคาร', 'ตลาด',
   'เสียง', 'ไฟล์', 'ช่อง', 'หัวข้อ', 'ชื่อ', 'นามสกุล', 'อายุ', 'เบอร์', 'ไลน์', 'อีเมล',
+  'ส่งสัญญาณ', 'สัญญาณ', 'อาการ', 'ร่างกาย', 'จิตใจ', 'ความรู้สึก', 'ความคิด', 'เหตุการณ์',
+  'อารมณ์', 'ปัญหา', 'งาน', 'กำลังใจ', 'ตัวเอง', 'น่าจะ', 'เคย', 'ลอง', 'สักครู่', 'เบาๆ',
   'ๆ', 'ฯลฯ',
 ]);
 
@@ -273,6 +275,11 @@ function collectThaiNerCandidates(
     // Non-dotted titles (คุณ, นาย, นาง, อาจารย์, หมอ, ครู, โค้ช) must end cleanly at a segment boundary
     if (!m[0].endsWith('.') && !isExactSegmentRange(start, afterTitle)) continue;
     if (isProtectedRange(start, afterTitle, protectedRanges)) continue;
+
+    // Avoid false positives on Thai possessive "ของคุณ" followed immediately by verbs/nouns (e.g., "ร่างกายของคุณส่งสัญญาณ")
+    if (m[0] === 'คุณ' && start >= 3 && rawText.slice(start - 3, start) === 'ของ' && rawText[afterTitle] !== ' ') {
+      continue;
+    }
 
     const target = extractTargetPhraseFromSegments(rawText, segments, afterTitle, {
       maxFirstWordTokens: 2,
